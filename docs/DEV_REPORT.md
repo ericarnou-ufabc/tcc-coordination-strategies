@@ -273,7 +273,30 @@ Total: 109 testes de aceitação em `187350c`.
 | 2026-11-27 | `test/m1-acceptance` / `187350c` | WSL, clone limpo | passos do `ci.yml` | 352 | 352 | 0 | 109 de aceitação; regressão de QA-004 reativada e verde |
 
 ### 5.4 Cobertura (M1-QA-03)
-*(proposta enviada ao Tech Lead; registrar aqui a ferramenta aceita, a versão, a licença e o comando)*
+**Ferramentas** (aceitas pelo Tech Lead em 2026-11-27):
+
+| Ferramenta | Versão | Licença | Papel |
+|---|---|---|---|
+| `coverlet.MTP` | 10.1.1 | MIT | extensão do Microsoft.Testing.Platform; referenciada por todos os projetos de teste via `tests/Directory.Build.props`. Não altera a versão resolvida do MTP (2.5.2) |
+| `dotnet-reportgenerator-globaltool` | 5.6.1 | Apache-2.0 | ferramenta local (`.config/dotnet-tools.json`); une os relatórios por projeto em Cobertura, resumo markdown e HTML |
+| `Microsoft.Testing.Extensions.CodeCoverage` | 18.12.0 | arquivo de licença próprio da Microsoft (não OSI) | **rejeitada**, pela regra de licenças do ADR 0011 |
+
+**Comando único** (reproduz os números por assembly a partir da raiz do repositório, após o build):
+
+```bash
+dotnet test -c Release --no-build --results-directory TestResults --coverlet --coverlet-output-format cobertura --coverlet-include "[Fines.*]*" --coverlet-include "[BuildingBlocks]*" --coverlet-exclude "[*.Tests]*" && dotnet tool restore && dotnet reportgenerator -reports:"TestResults/**/coverage*.cobertura*.xml" -targetdir:coverage-report -reporttypes:"Cobertura;MarkdownSummaryGithub;Html"
+```
+
+No CI (`ci.yml`, passos depois do build), o resumo vai para o resumo do job e `coverage-report/` é publicado como artefato. Ainda **não há limite mínimo**: os limites do M1 (100% de ramos nos tipos de regra, ≥ 90% de linhas) passam a valer no fim do M1.
+
+**Medições:**
+
+| Data | Branch / commit | Onde | Testes | Linhas | Ramos | Por assembly (linhas / ramos) |
+|---|---|---|---|---|---|---|
+| 2026-11-27 | `test/m1-coverage` / `7a8f2d0` (sobre `main` `a01126d`) | WSL, clone limpo, passos do `ci.yml` incluindo "Verify lock files are current" | 380/380 | 97,9% (187 de 191) | 100% (116 de 116) | `Fines.Domain` 100% / 100%, com 100% em `DeadlinePolicy`, `Fine`, `InfractionNotice`, `InfractionType`, `LicensePlate` e `SeverityPolicy`. `Fines.Application` 100% / 100% (`StepResult`, `StepTransition`). `Fines.Api` 0%: as 4 linhas de `Program.cs` não têm teste, o que é esperado no M1. `BuildingBlocks` e `Fines.Infrastructure` sem linhas cobríveis nessa base |
+| 2026-11-27 | `test/m1-coverage` / `f4afd45` (PR #6) | GitHub Actions, `ubuntu-24.04`, execução `45995379463` | 380/380 | 97,9% (187 de 191) | 100% (116 de 116) | idêntico à linha anterior. Todos os passos do `ci.yml` com sucesso; artefato `coverage-report` publicado |
+
+O ReportGenerator marca "Method coverage" como recurso pago; usamos só linhas e ramos.
 
 ### 5.5 Defeitos e achados
 
@@ -285,6 +308,7 @@ Total: 109 testes de aceitação em `187350c`.
 | QA-004 | `[domain][all] InfractionType.Create accepts code with trailing newline ("7455-0\n")` | todas, igualmente | o Step 4 lançaria exceção (defeito) para um tipo com `\n` final; não é assimétrico entre estratégias. Causa: regex com `$`, que em .NET casa antes de um `\n` final | Confirmado em `4a3599b` ("No exception was thrown"). Corrigido pelo Sênior com `\z` (`472efd2`); regressão verde em `187350c` |
 | QA-005 | `[review][all] InfractionType unit test derives expected points from SeverityPolicy` | nenhuma | um erro na tabela R5 passaria no teste unitário de `InfractionType` | Mitigado pelo oráculo independente de F-09 (o erro introduzido 195,32 reprovou 7 testes) |
 | QA-006 | `[test][all] probe: non-ASCII letters folded to [A-Z] by uppercasing?` | nenhuma | hipótese: `ı`/`ſ` virariam `I`/`S` e seriam aceitos | Refutada por sonda na WSL (rejeitados com `InvariantGlobalization=true`); fixado em testes |
+| QA-007 | `[build][all] stale packages.lock.json records Fines.Domain -> BuildingBlocks` | nenhuma | os lock files de `f37ff1d` (M0) registravam `Fines.Domain → BuildingBlocks` e a aresta transitiva nos projetos dependentes, sem referência correspondente em nenhum `.csproj`. Origem: verificação negativa do A-01 no M0. `restore --locked-mode` não detecta, porque só confere pacotes. Sem efeito em tempo de execução, mas o repositório publicado descreveria uma dependência que viola a regra 3 | Encontrado de forma independente pelo Desenvolvedor Sênior e pelo QA (regeneração dos lock files em `test/m1-coverage`). **Corrigido pelo PR #2** (`f49c5f4`, Tech Lead): lock files regenerados e passo de CI "Verify lock files are current" (`restore --force-evaluate` + `git diff --exit-code`), que cobre todos os projetos. O teste de arquitetura proposto pelo QA foi recusado por ser redundante com esse passo |
 
 ---
 
@@ -453,3 +477,6 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-27 | QA | M1-QA-02: 109 testes de aceitação (F-01..F-07, F-09, limites de R6, tabela R8, R11) em `tests/Fines.Domain.Tests/Acceptance`, com sensibilidade a 5 erros de regra introduzidos (seção 5.2). M1-QA-04: revisão pós-merge de M1-SD-02/03; QA-004 confirmado e corrigido, QA-005 e QA-006 registrados. Branch `test/m1-acceptance` | `187350c` |
 | 2026-11-27 | Tech Lead | Revisão de M1-QA-02 (`test/m1-acceptance`, cabeça `c732728`): 109 testes de aceitação só em `tests/Fines.Domain.Tests/Acceptance/`; oráculo do F-09 conferido à mão por amostragem (3 produtos); limites do R6 nos dois lados de cada fronteira. Achados QA-004 (corrigido em M1-SD-03), QA-005 (sem ação) e QA-006 (refutado) aceitos. Mesclado via PR | (PR #3) |
 | 2026-11-27 | Tech Lead | `docs/tasks/M1.md` atualizado: fluxo por PR no GitHub (rebase sobre `origin/main`, CI verde, lock files regenerados), `-m:2` no build da WSL (VM de 3,7 GB reiniciou duas vezes com builds paralelos das três sessões, relatado pelo Desenvolvedor Sênior), scripts em arquivo em vez de texto passado pelo PowerShell. Revisão do PR #4 (M1-SD-01): aprovado no conteúdo, bloqueado por conflito com `main` (CI não executou) | (PR #5) |
+| 2026-11-27 | QA | M1-QA-03: `coverlet.MTP` 10.1.1 e ReportGenerator 5.6.1 (ferramenta local); passos de cobertura no `ci.yml` depois do build, com resumo no job e artefato `coverage-report`, sem limite mínimo. Branch reconstruída sobre `a01126d`, com os lock files dos projetos de teste regenerados. Passos do CI reproduzidos em clone limpo na WSL, incluindo a verificação de lock files: 380/380; 97,9% de linhas, 100% de ramos. QA-007 registrado como corrigido pelo PR #2 | `7a8f2d0` |
+| 2026-11-27 | QA | PR #6 aberto (com autorização do autor). GitHub Actions, execução `45995379463`, em `f4afd45`: todos os passos com sucesso; 380/380; 97,9% de linhas e 100% de ramos, idêntico à reprodução local. Resumo de cobertura colado no PR | `f4afd45` |
+| 2026-11-27 | Tech Lead | Revisão de M1-QA-03 (PR #6, cabeça `2bd92ad`): `coverlet.MTP` 10.1.1 e ReportGenerator 5.6.1, relatório no CI sem meta mínima; execução do GitHub 45995379463 em `f4afd45` com sucesso (linhas 97,9% = 187/191, ramos 100% = 116/116). Conflito no §10 com o PR #5 resolvido mantendo todas as linhas; mesclado via PR #7 | (PR #7) |
