@@ -46,3 +46,9 @@ The M4 message-count test and `docs/results-schema.md` (M5) expose **publication
 ## Alternatives
 - `completed_at` written by the handler, and V-03 relaxed to `completed_at ≥ started_at(6)`: rejected, because the end-to-end latency would then end before Step 6's own work is committed.
 - A separate `UPDATE fine` after `finished_at`: rejected, because two `clock_timestamp()` calls give two different instants.
+
+## M3 acceptance criteria added by the Supervisor's M1 review (2026-11-27)
+1. `IFineRepository.MarkCompletedAsync` is **removed** from the port (not made a no-op), so no second writer of `completed_at` can exist. `RoutingCommandHandler` only decides the routing; its comment citing R9 is corrected; the test `Routing_decides_from_recorded_state_and_marks_fine_completed` is renamed so it no longer claims completion.
+2. Integration test: for **every** completed fine, `completed_at = finished_at(6)` with exact equality (not a tolerance).
+3. `Fines.Api` enters the coverage gate in M3 (it gains `/intake` and the composition root).
+4. Until M3, the M1 code still contains `MarkCompletedAsync`; this is a known, accepted gap (no persistence exists yet), recorded in DEV_REPORT §9 T-06.
