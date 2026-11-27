@@ -32,6 +32,13 @@ jobs:
       - name: Restore (locked mode, lock files must be committed)
         run: dotnet restore --locked-mode
 
+      # --locked-mode checks package entries only; stale project entries (e.g. a removed
+      # ProjectReference) pass it. Re-evaluate and require no diff (found on 2026-11-27).
+      - name: Verify lock files are current
+        run: |
+          dotnet restore --force-evaluate
+          git diff --exit-code -- '**/packages.lock.json'
+
       - name: Verify formatting
         run: dotnet format --verify-no-changes --no-restore
 
