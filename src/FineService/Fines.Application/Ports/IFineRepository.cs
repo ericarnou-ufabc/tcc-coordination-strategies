@@ -15,6 +15,12 @@ public interface IFineRepository
     /// </summary>
     Task<bool> ExistsEarlierWithSameNoticeAsync(Guid fineId, InfractionNotice notice, CancellationToken ct);
 
+    /// <summary>
+    /// Step 1: attaches the parsed <paramref name="fine"/> to the row already inserted by <c>/intake</c>
+    /// (same id), so its columns are written by the next <see cref="IUnitOfWork.CommitAsync"/>.
+    /// </summary>
+    void Register(Fine fine);
+
     /// <summary>R9: sets <c>completed_at = clock_timestamp()</c> in the current transaction (Step 6 only).</summary>
     Task MarkCompletedAsync(Guid fineId, CancellationToken ct);
 }

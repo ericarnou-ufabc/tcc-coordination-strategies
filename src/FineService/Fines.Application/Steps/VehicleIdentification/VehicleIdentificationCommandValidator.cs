@@ -1,0 +1,3 @@
+namespace Fines.Application.Steps.VehicleIdentification;
+
+public sealed class VehicleIdentificationCommandValidator : FineStepCommandValidator<VehicleIdentificationCommand>;
