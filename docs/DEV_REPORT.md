@@ -69,7 +69,27 @@ Os ADRs ficam em `docs/adr/` (em inglês). Resumo:
 *Dono: Desenvolvedor Sênior*
 
 ### 3.1 Domínio (`Fines.Domain`)
-*(pendente — M1)*
+
+Projeto sem nenhuma referência a outro projeto ou pacote (regra 3; verificado pelo teste A-01). Todos os tipos foram escritos por TDD: o teste foi escrito primeiro, a falha foi observada (erro de compilação pelo tipo inexistente ou asserção falhando) e só então veio o código mínimo para passar.
+
+**Garantia de mesma implementação nas três estratégias.** O domínio é uma biblioteca pura, chamada pelos handlers dos steps, que por sua vez são os mesmos em E1, E2 e E3. Nenhum tipo do domínio conhece a estratégia, o transporte ou o relógio: não há leitura de `DateTime.UtcNow` (regra A-05), e todo instante usado em regra (ex.: `deliveredAt` no R6) vem da entrada.
+
+#### 3.1.1 Value objects (M1-SD-02, commit `6f9ef1d`)
+
+| Tipo | O que faz | Como foi implementado |
+|---|---|---|
+| `LicensePlate` | Placa normalizada de 7 caracteres (ADR 0010, R3) | `readonly record struct` (igualdade por valor, sem alocação). `TryParse` faz `Trim`, maiúsculas invariantes, remove `-` e espaços e valida com uma única expressão regular `^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$`, que aceita o formato antigo (`ABC1234`) e o Mercosul (`ABC1D23`). `Parse` lança `FormatException`. Expressão regular gerada em tempo de compilação (`[GeneratedRegex]`), sem custo de interpretação em tempo de execução |
+| `InfractionNotice` | Identidade do auto de infração: `IssuingAuthority` (1–10) + `NoticeNumber` (1–20), `[A-Z0-9]` após `Trim` e maiúsculas (R1); é a chave de duplicidade do Step 1 (R4) | `sealed record` com construtor privado; criação só por `TryCreate`, de modo que não existe instância inválida |
+| `Severity` | Gravidade: `Light`, `Medium`, `Serious`, `VerySerious` (leve, média, grave, gravíssima) | `enum` |
+| `SeverityPolicy` | Pontos e valor-base por gravidade, tabela do CTB arts. 258 e 259 (R5) | `switch` exaustivo; gravidade indefinida lança `ArgumentOutOfRangeException`. A tabela fica no domínio; `infraction_type` guarda só gravidade e multiplicador |
+| `InfractionType` | Tipo de infração: código `NNNN-N`, descrição, gravidade, multiplicador ∈ {1, 2, 3, 5, 10, 20}; `Points` pela gravidade, `Amount = valor-base × multiplicador` (R5) | `Create` valida todos os argumentos e lança `ArgumentException` (ou derivada); valores em `decimal`, sem arredondamento (todos os produtos são exatos ao centavo) |
+
+Decisões locais:
+- **Código da infração validado em `InfractionType.Create`.** O formato `NNNN-N` vem do R1; validá-lo na criação do dado de referência impede que um `infraction_type` mal formado entre no banco pelo gerador (M2).
+- **"Trim" inclui tabulação e quebra de linha** (`string.Trim()`), não só espaços. Caso coberto por teste (`"\tABC1234\r\n"` → `ABC1234`).
+- **Pontos não dependem do multiplicador**; só o valor é multiplicado (R5).
+
+Testes: 96 testes unitários em `tests/Fines.Domain.Tests/Unit/` (`LicensePlateTests`, `InfractionNoticeTests`, `SeverityPolicyTests`, `InfractionTypeTests`), incluindo as 24 combinações gravidade × multiplicador permitido e 5 multiplicadores inválidos. Contagem medida com o comando da seção 6.1: `total: 97, failed: 0` (os 97 incluem o teste A-01 de `Architecture.Tests`).
 
 ### 3.2 Steps (`Fines.Application/Steps`)
 *(pendente — M1)*
@@ -119,7 +139,19 @@ Acréscimo do Tech Lead (2026-11-26, ADR 0010): para que a verificação de equi
 *Dono: Desenvolvedor Sênior*
 
 ### 6.1 Desenvolvimento local
-*(pendente)*
+
+Máquina: Windows 11 Home Single Language 10.0.26300. SDK .NET 10.0.404 instalado no perfil do usuário (`C:\Users\dudxs\AppData\Local\Microsoft\dotnet`), fixado por `global.json` (`rollForward: disable`). Para usá-lo no Windows: `PATH` com esse diretório primeiro e `DOTNET_ROOT` apontando para ele.
+
+**Os testes não rodam no Windows desta máquina** (seção 6.6, problema 1). Fluxo adotado pelo Desenvolvedor Sênior:
+
+- O build no Windows funciona: `dotnet build -c Release`.
+- Os testes rodam na WSL2: Ubuntu 26.04.1 LTS, kernel 6.18.58.1-microsoft-standard-WSL2, SDK 10.0.404 em `~/.dotnet`.
+- O worktree (`../mm-senior`) é copiado para `~/mm-senior` com `rsync -a --delete --exclude bin --exclude obj --exclude .git`, usando rsync 3.4.1. O TDD exige rodar testes de código ainda sem commit, por isso a cópia em vez de `git clone`.
+- Em seguida rodam, nesta ordem: `dotnet restore --locked-mode`, `dotnet build -c Release --no-restore`, `dotnet format --verify-no-changes --no-restore` e `dotnet test -c Release --no-build`.
+- Ambiente: `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`.
+- O script interrompe no primeiro estágio que falhar. Isso evita que uma falha de build passe despercebida e os testes rodem sobre binários antigos (seção 6.6, problema 3).
+
+Antes de pedir revisão vale o comando do `docs/tasks/M1.md` ("Working agreement"): clone limpo do branch na WSL.
 
 ### 6.2 Cenário A — LocalStack
 *(pendente — M5)*
@@ -128,13 +160,32 @@ Acréscimo do Tech Lead (2026-11-26, ADR 0010): para que a verificação de equi
 *(pendente — M6)*
 
 ### 6.4 Versões fixadas
-*(pendente)*
+
+Versões lidas de `global.json`, `Directory.Build.props`, `Directory.Packages.props` e `packages.lock.json` (campo `resolved`), em `6f9ef1d`.
+
+| Item | Versão | Onde está fixada |
+|---|---|---|
+| SDK .NET | 10.0.404 | `global.json` (`rollForward: disable`) |
+| Target framework | `net10.0` | `Directory.Build.props` |
+| Versão da linguagem C# | 14.0 | `Directory.Build.props` (`LangVersion`) |
+| Nível de análise | `10.0-recommended` | `Directory.Build.props` (`AnalysisLevel`) |
+| `xunit.v3` | 4.0.3 | `Directory.Packages.props` |
+| `Microsoft.Testing.Platform` / `.MSBuild` | 2.5.2 (transitivo de `xunit.v3`) | `packages.lock.json` |
+| `NetArchTest.Rules` | 1.3.2 | `Directory.Packages.props` |
+
+Imagem do LocalStack e providers do Terraform: a registrar no M5.
 
 ### 6.5 Diferenças de configuração entre A e B
 *(pendente)*
 
 ### 6.6 Problemas encontrados
-*(pendente)*
+
+| # | Data | Problema | Causa | Solução adotada |
+|---|---|---|---|---|
+| 1 | 2026-11-26 | `dotnet test` no Windows falha com `FileLoadException` (0x800711C7, "Uma política de Controle de Aplicativo bloqueou este arquivo") ao carregar DLLs recém-compiladas (ex.: `Fines.Domain.dll`) | Smart App Control do Windows ligado (`HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy`, `VerifiedAndReputablePolicyState = 1`), que bloqueia binários sem assinatura e sem reputação. Problema do ambiente, não do código (seção 10, registro do Tech Lead) | Nenhuma configuração de segurança do Windows foi alterada. O build continua no Windows; os testes rodam na WSL2 Ubuntu com o SDK 10.0.404 em `~/.dotnet` (seção 6.1) |
+| 2 | 2026-11-26 | O SDK na WSL aborta ao iniciar: "Couldn't find a valid ICU package installed on the system" | A distribuição WSL não tem `libicu` | `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` nos comandos executados na WSL. Efeito colateral: avisos `NETSDK1188` (locale `zh-hant` não reconhecido em recursos de `Microsoft.Testing.Platform.MSBuild`), ignorados por não afetarem o build. Os projetos já usam `InvariantGlobalization=true` em tempo de execução, então o comportamento testado é o mesmo |
+| 3 | 2026-11-27 | A primeira versão do script de testes da WSL filtrava a saída do build sem verificar o código de saída. Com um erro de compilação, os testes rodaram sobre os binários antigos e mostraram um resultado que não correspondia ao código atual | Erro no script (código de saída do build ignorado) | Script reescrito com `set -eo pipefail` e parada explícita em cada estágio (restore, build, format, test). Nenhum resultado registrado neste relatório veio da versão defeituosa |
+| 4 | 2026-11-27 | Restore na WSL interrompido com `Restore canceled!` e `MSB4166: Child node ... exited prematurely` | A VM da WSL reiniciou durante o comando (`uptime` = 3 min logo depois), provavelmente por ação de outra sessão compartilhando a mesma distribuição | Reexecução do comando, com êxito. Se o problema se repetir, combinar entre os papéis que ninguém roda `wsl --shutdown` durante a execução de outro |
 
 ---
 
@@ -186,3 +237,4 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-26 | Tech Lead | M0 mesclado em `main` com `--no-ff` | `2f79c73` |
 | 2026-11-26 | Tech Lead | Problema encontrado: após recompilação limpa no Windows, o teste A-01 falha com `FileLoadException` (0x800711C7, "Uma política de Controle de Aplicativo bloqueou este arquivo") ao carregar `Fines.Domain.dll`; Smart App Control ligado (`HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy`, `VerifiedAndReputablePolicyState = 1`). Antes do merge o mesmo teste havia passado na mesma máquina; o bloqueio é do sistema operacional, não do código. Nenhuma configuração de segurança foi alterada | — |
 | 2026-11-26 | Tech Lead | Contorno de verificação: SDK 10.0.404 instalado na WSL Ubuntu (`dotnet-install.sh --version 10.0.404 --install-dir ~/.dotnet`); clone limpo de `main` em `~/mm-ci`; passos do `ci.yml` executados com `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` (WSL sem `libicu`): restore, format e build sem erros; testes 1/1 aprovados | `2f79c73` |
+| 2026-11-27 | Senior Dev | M1-SD-02 (TDD): `LicensePlate`, `InfractionNotice`, `Severity`, `SeverityPolicy`, `InfractionType` (ADR 0010, R1, R3, R5); 96 testes unitários em `tests/Fines.Domain.Tests/Unit/`; `--ignore-exit-code 8` removido de `Fines.Domain.Tests.csproj`. Verificação na WSL (seção 6.1): `dotnet format --verify-no-changes` saída 0; `dotnet test -c Release` total 97, falhas 0; build Windows 0 erros. Seções 3.1.1, 6.1, 6.4 e 6.6 preenchidas. Branch `feat/m1-value-objects` | `6f9ef1d` |
