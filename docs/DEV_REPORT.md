@@ -126,12 +126,112 @@ Para cada regra: como é garantida por construção (Tech Lead) e como é verifi
 
 Acréscimo do Tech Lead (2026-11-26, ADR 0010): para que a verificação de equivalência multa a multa seja possível, toda regra de negócio foi definida como função da entrada, dos dados de referência e da ordem de chegada — nunca do instante de processamento nem da ordem de execução dos steps sob concorrência (ADR 0010, R4, R6 e R8).
 
+Acréscimo do QA (2026-11-27, `test/m1-architecture`): **EQ1**, parte "nenhuma lógica dependente de `STRATEGY` fora da composição", verificada automaticamente por `A03_strategy_is_referenced_only_in_composition_root` (verde em `d0f0edf`; reprovação por violação deliberada registrada na seção 5.2). A parte "mesmo digest da imagem nas três execuções" continua pendente (M5).
+
 ---
 
 ## 5. Testes e qualidade
 *Dono: QA*
 
-*(pendente — M1: inventário de testes, rastreabilidade F-xx/M-xx/A-xx → teste, resultados, cobertura, defeitos)*
+### 5.1 Como os testes são executados
+
+- **Referência:** passos do `ci.yml` (`dotnet restore --locked-mode` → `dotnet format --verify-no-changes` → `dotnet build -c Release` → `dotnet test -c Release`). Até existir remoto no GitHub, rodam num clone limpo da branch na WSL Ubuntu (comando em `docs/tasks/M1.md`), porque o Smart App Control do Windows bloqueia DLLs recém-compiladas (seção 10, linhas do Tech Lead de 2026-11-26).
+- **Execução da WSL:** além de `PATH`, é preciso exportar `DOTNET_ROOT=$HOME/.dotnet` para executar diretamente o executável de teste (`tests/<Projeto>/bin/Release/net10.0/<Projeto>`); sem ela o apphost falha com "You must install .NET to run this application". `dotnet test` não precisa dela.
+
+### 5.2 Catálogo de casos implementados
+
+#### Arquitetura (A-01..A-05) — `tests/Architecture.Tests`, M1-QA-01
+
+As verificações combinam três fontes, para que uma violação não escape por um único caminho:
+1. **grafo de projetos**: `.csproj`, incluindo pacotes injetados por `Directory.Build.props/.targets` e `GlobalPackageReference` de `Directory.Packages.props`;
+2. **código-fonte** com comentários removidos e literais preservados: SQL dentro de strings e `$"{DateTime.UtcNow}"` são detectados; comentários como "nunca use `UtcNow`" não geram falso positivo;
+3. **IL compilado**, via NetArchTest 1.3.2.
+
+Alvo ausente (projeto ou pasta renomeada ou removida) conta como violação. Assim, nenhuma regra passa "no vazio".
+
+| Id | Teste | Fonte | O que reprova |
+|---|---|---|---|
+| A-01 | `ArchitectureTests.A01_domain_project_references_no_project_and_no_package` | grafo | `ProjectReference`, `PackageReference` não analisador, `FrameworkReference` ou SDK diferente de `Microsoft.NET.Sdk` em `Fines.Domain` |
+| A-01 | `ArchitectureTests.A01_domain_sources_use_no_infrastructure_namespace` | fonte | `Microsoft.EntityFrameworkCore`, `Npgsql`, `Amazon.`, `Microsoft.AspNetCore`, `Microsoft.Extensions`, `System.Net.Http`, `System.Data`, `Dapper`, `FluentValidation`, `BuildingBlocks`, `Fines.Application/Infrastructure/Api` |
+| A-01 | `AssemblyDependencyTests.A01_domain_assembly_depends_on_no_solution_or_infrastructure_namespace` | IL | as mesmas dependências no assembly compilado |
+| A-01 | `ProjectReferenceTests.Domain_does_not_reference_any_other_solution_assembly` (M0, Tech Lead) | IL | referência a assembly da solução. Mantido. Limitação observada: referência de projeto **não usada** no código é descartada pelo compilador e não aparece aqui; o teste de grafo acima cobre esse caso |
+| A-02 | `ArchitectureTests.A02_application_closure_has_no_ef_core_npgsql_or_aws_sdk` | grafo | referência de projeto além de `Fines.Domain`/`BuildingBlocks`; EF Core, Npgsql, `AWSSDK.*`, Dapper ou ASP.NET Core em **qualquer** projeto do fecho transitivo |
+| A-02 | `ArchitectureTests.A02_application_sources_use_no_ef_core_aws_sdk_or_concrete_http_client` | fonte | EF Core, Npgsql, `Amazon.`, `DbContext`, `DbSet<`, `HttpClient` concreto, camadas externas |
+| A-02 | `AssemblyDependencyTests.A02_application_assembly_depends_on_no_ef_core_aws_sdk_or_outer_layer` | IL | as mesmas dependências no assembly compilado |
+| A-03 | `ArchitectureTests.A03_strategy_is_referenced_only_in_composition_root` | fonte | fora de `Fines.Api/Program.cs` e `Fines.Api/Composition/**`: literal de string contendo `strategy` (ex.: `"STRATEGY"`, `"Pipeline:Strategy"`), literal `"E1"`/`"E2"`/`"E3"`, acesso `*Strategy.E{n}`. Os limites dos literais vêm de um analisador léxico, não de regex, para não confundir `"a" + strategy + "b"` com um literal |
+| A-04 | `ArchitectureTests.A04_application_code_has_no_localstack_specifics` | fonte | em `src/**` (`.cs`, `.csproj`, `.json`, `.yml`, Dockerfile etc.): `localstack` (inclui `localhost.localstack.cloud`), `4566`, `ServiceURL = "..."` fixo, `ForcePathStyle`, `BasicAWSCredentials`, `AnonymousAWSCredentials` |
+| A-05 | `ArchitectureTests.A05_fine_service_does_not_read_process_clock` | fonte | em `src/FineService`: `DateTime`/`DateTimeOffset` `.Now`/`.UtcNow`/`.Today`, `TimeProvider.System`, `GetUtcNow()`/`GetLocalNow()`. Lista de exceções vazia; cada entrada exigiria ADR |
+| A-05 | `ArchitectureTests.A05_fine_service_sql_uses_only_clock_timestamp` | fonte | em `src/FineService` (`.cs` e `.sql`): `now()`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `CURRENT_TIME`, `transaction_timestamp()`, `statement_timestamp()` |
+| A-05 | `ArchitectureTests.A05_column_default_sql_is_only_clock_timestamp` | fonte | `HasDefaultValueSql(...)` ou `defaultValueSql:` (migrations) com argumento diferente de exatamente `clock_timestamp()`; argumento não literal também reprova, porque não é verificável estaticamente |
+
+**Controles da própria suíte** (`SelfTests/`, 74 casos), executados sobre árvores sintéticas temporárias:
+
+| Grupo | Casos | Propriedade garantida |
+|---|---|---|
+| `Clean_tree_passes` | 9 | nenhuma regra acusa uma árvore mínima correta (controle negativo) |
+| `Empty_tree_fails_instead_of_passing_vacuously` | 9 | toda regra reprova uma árvore sem os projetos esperados |
+| `Planted_violation_is_detected` | 36 | cada padrão proibido, plantado numa árvore correta, é detectado (controle positivo) |
+| `Allowed_construct_is_not_flagged` | 8 | construções legítimas passam: comentários, `clock_timestamp()` (em SQL e em `HasDefaultValueSql`), concatenação com variável `strategy`, pacotes analisadores |
+| `Build_output_directories_are_ignored` | 1 | `bin/` e `obj/` não são varridos |
+| `CSharpCommentStripperTests` | 11 | o removedor de comentários preserva literais (regulares, verbatim, interpolados, brutos `"""`, `'"'`) e números de linha |
+
+**Evidência de reprovação por violação deliberada (exigência do M1-QA-01).**
+- Data: 2026-11-27.
+- Base: clone limpo de `test/m1-architecture` em `d0f0edf` na WSL.
+- Script: `mutate.sh` (anexado à mensagem de revisão ao Tech Lead).
+- Procedimento: para cada linha, uma única violação foi introduzida em `src/` e os 12 testes que verificam o repositório real (`ArchitectureTests`, `AssemblyDependencyTests`, `ProjectReferenceTests`) foram executados. Em seguida a violação foi revertida (`git checkout -- src && git clean -fd src`).
+- Mutações de fonte e de projeto são avaliadas em tempo de teste, sem recompilar. As de IL foram recompiladas.
+
+| Violação introduzida | Testes reprovados | Totais |
+|---|---|---|
+| nenhuma (linha de base) | — | 12 testes, 0 falhas |
+| `Fines.Domain.csproj` ganha `ProjectReference` para `BuildingBlocks` | `A01_domain_project_references_no_project_and_no_package` | 12, 1 falha |
+| `using Microsoft.EntityFrameworkCore;` em `Fines.Domain` | `A01_domain_sources_use_no_infrastructure_namespace` | 12, 1 falha |
+| `Fines.Application.csproj` ganha `PackageReference` `AWSSDK.SQS` | `A02_application_closure_has_no_ef_core_npgsql_or_aws_sdk` | 12, 1 falha |
+| `HttpClient` concreto em `Fines.Application` | `A02_application_sources_use_no_ef_core_aws_sdk_or_concrete_http_client` | 12, 1 falha |
+| `const string Key = "STRATEGY"` em `Fines.Infrastructure` | `A03_strategy_is_referenced_only_in_composition_root` | 12, 1 falha |
+| `"http://localhost.localstack.cloud:4566"` em `Fines.Infrastructure` | `A04_application_code_has_no_localstack_specifics` | 12, 1 falha |
+| `DateTimeOffset.UtcNow` em `Fines.Infrastructure` | `A05_fine_service_does_not_read_process_clock` | 12, 1 falha |
+| SQL `UPDATE fine SET completed_at = now()` | `A05_fine_service_sql_uses_only_clock_timestamp` | 12, 1 falha |
+| SQL `... finished_at = statement_timestamp()` | `A05_fine_service_sql_uses_only_clock_timestamp` | 12, 1 falha |
+| `HasDefaultValueSql("CURRENT_TIMESTAMP")` | `A05_column_default_sql_is_only_clock_timestamp`, `A05_fine_service_sql_uses_only_clock_timestamp` | 12, 2 falhas |
+| tipos de `Fines.Domain` e `Fines.Application` usando `System.Net.Http.HttpClient` (recompilado) | `A01_domain_sources_...`, `A02_application_sources_...`, `AssemblyDependencyTests.A01_...`, `AssemblyDependencyTests.A02_...` | 12, 4 falhas |
+| nenhuma, após reverter e recompilar | — | 12, 0 falhas |
+
+Cada teste de A-01 a A-05 escrito pelo QA reprovou em pelo menos uma violação deliberada, e nenhuma violação reprovou um teste de outra regra. O teste do M0 (`ProjectReferenceTests`) não foi reexercitado aqui; sua verificação negativa está registrada pelo Tech Lead na seção 1.
+
+#### Funcionais de domínio (F-01..F-09) — `tests/Fines.Domain.Tests/Acceptance`, M1-QA-02
+*(em andamento; rastreabilidade F-xx → método de teste será acrescentada aqui)*
+
+**F-08 — casos definidos agora, implementação no M2 (Rental Service, ADR 0010 R7).** Regra: locação ativa em `t` sse `start_at ≤ t < end_at`, com `end_at IS NULL` significando "em curso".
+
+| Caso | Dados | Esperado |
+|---|---|---|
+| F-08a | `t = start_at` | ativa (início inclusivo) |
+| F-08b | `t = start_at − 1 tick` | nenhuma locação ativa |
+| F-08c | `t = end_at` | não ativa (fim exclusivo) |
+| F-08d | `t = end_at − 1 tick` | ativa |
+| F-08e | `end_at = NULL`, `t` muito após `start_at` | ativa |
+| F-08f | locações consecutivas do mesmo veículo, R1 `[a, b)` e R2 `[b, c)`; `t = b` | somente R2, nunca as duas |
+| F-08g | `t` igual ao mesmo instante expresso em fusos diferentes (`−03:00` × `Z`) | comparação por instante, não por hora local |
+| F-08h | locação ativa cujo `driver_id` não existe no User Service | Step 3 → `NoActiveRental` (R7) |
+
+### 5.3 Resultados por execução
+
+| Data | Branch / commit | Onde | Comando | Total | Aprovados | Falhas | Observação |
+|---|---|---|---|---|---|---|---|
+| 2026-11-27 | `test/m1-architecture` / `d0f0edf` | WSL, clone limpo | passos do `ci.yml` | 86 | 86 | 0 | todos em `Architecture.Tests`. `Fines.Domain.Tests` e `Fines.Application.Tests` ainda não têm testes |
+
+### 5.4 Cobertura (M1-QA-03)
+*(proposta enviada ao Tech Lead; registrar aqui a ferramenta aceita, a versão, a licença e o comando)*
+
+### 5.5 Defeitos e achados
+
+| Id | Título | Estratégias afetadas | Impacto no experimento | Situação |
+|---|---|---|---|---|
+| QA-001 | `[toolchain][all] .NET 10 SDK missing on dev machine (only 8.0.427)` | todas, igualmente | bloqueava o build | Resolvido pelo Tech Lead: SDK 10.0.404 + `global.json` (`rollForward: disable`) |
+| QA-002 | `[deps][all] FluentAssertions >= 8 is commercially licensed` | nenhuma (dependência de teste) | risco de licença na publicação do código | Prevenido antes da adoção: vetado no `Directory.Packages.props` (ADR 0011); asserções com xUnit `Assert` |
+| QA-003 | `[test][all] M0 A-01 test misses unused ProjectReference` | nenhuma | o teste por `GetReferencedAssemblies` não vê referência de projeto sem uso no código | Coberto pelo teste de grafo `A01_domain_project_references_no_project_and_no_package`; o teste do M0 foi mantido |
 
 ---
 
@@ -192,7 +292,47 @@ Imagem do LocalStack e providers do Terraform: a registrar no M5.
 ## 7. Estudo piloto e calibração
 *Dono: QA*
 
-*(pendente — M7: PI1–PI8, P1–P3, C_ref, N, número de repetições)*
+*(Estrutura preparada no M1; preenchida no M7. Só entram resultados de execuções aprovadas nas validações V-01–V-10. Uma execução reprovada é registrada apenas como descartada, com o motivo.)*
+
+### 7.1 Estudo piloto (PI1–PI8)
+
+| Id | Data | Cenário | Configuração | Valor medido | Critério | Resultado |
+|---|---|---|---|---|---|---|
+| PI1 | | A | | | limites de CPU/memória aplicados (`docker inspect`, `docker stats`) | |
+| PI1 | | B | | | cotas (EventBridge, API Gateway, tarefas Fargate) ≥ 1,2× a maior carga | |
+| PI2 | | A | | | ALB roteia `/intake`, `/vehicles/*`, `/rentals/*`, `/users/*` | |
+| PI2 | | B | | | ALB e VPC link roteiam todos os caminhos | |
+| PI3 | | A | | | teto do emulador (EventBridge→SQS e ALB, sem a aplicação) ≥ 1,2× a maior carga | |
+| PI3 | | B | | | teto de EventBridge→SQS e API Gateway ≥ 1,2× a maior carga | |
+| PI4 | | A / B | | | C_ref = capacidade do step mais lento isolado | |
+| PI5 | | A / B | | | nenhum step ocioso a 90% de C_ref com concorrência N | |
+| PI6 | | A / B | | | CV de 3 execuções a 60% de C_ref por estratégia: < 5% → 6 rep.; 5–10% → 8; > 10% → investigar | |
+| PI7 | | A / B | | | CPU do k6 < 70% | |
+| PI8 | | A | | | quatro bancos sem swap | |
+| PI8 | | B | | | RDS com CPU < 70% e latência de escrita estável a 110% de C_ref | |
+
+### 7.2 Calibração de fidelidade (P1–P3)
+
+10 000 amostras por sonda, a taxa baixa; fator = LocalStack ÷ AWS.
+
+| Sonda | Data | Caminho | p50 A | p50 B | p95 A | p95 B | p99 A | p99 B | Fator p50 / p95 / p99 |
+|---|---|---|---|---|---|---|---|---|---|
+| P1 | | `PutEvents` → regra → SQS → `ReceiveMessage` | | | | | | | |
+| P2 | | SQS direto | | | | | | | |
+| P3 | | HTTP via ALB | | | | | | | |
+
+### 7.3 Parâmetros escolhidos
+
+| Parâmetro | Cenário A | Cenário B | Justificativa (com referência à linha de 7.1) |
+|---|---|---|---|
+| C_ref (multas/s) | | | |
+| N (`Pipeline__Concurrency`) | | | |
+| Repetições por nível | | | |
+
+### 7.4 Execuções descartadas
+
+| Data | Cenário | Estratégia / nível | Validação reprovada (V-xx) | Motivo |
+|---|---|---|---|---|
 
 ---
 
@@ -218,6 +358,7 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | T-02 | 2026-11-26 / ADR 0010 | Tech Lead | Construto | Valores de negócio (pontos e valores do CTB, prazo de 30 dias corridos, limiar de 5 dias para `NearDeadline`, roteamento de `NearDeadline`/`Expired`) foram fixados pelo Tech Lead sem confirmação do autor | Marcados **[author review]** no ADR 0010; não alteram o custo de coordenação, apenas a distribuição de desfechos | Aberta — revisão do autor |
 | T-03 | 2026-11-26 / `f37ff1d` | Tech Lead | Reprodutibilidade | GitHub Actions fixadas por tag de versão maior (`@v4`), não por SHA de commit; o comportamento do CI pode mudar sem alteração no repositório | Fixar por SHA antes da publicação do código | Aberta |
 | T-04 | 2026-11-26 / `f37ff1d` | Tech Lead | Reprodutibilidade | Desenvolvimento em Windows 11 e CI em `ubuntu-24.04`; diferenças de sistema operacional podem afetar build/testes | `.gitattributes` com `eol=lf`; `InvariantGlobalization`; CI é a referência. As medições rodam em Linux (contêineres) | Monitorada |
+| T-05 | 2026-11-27 / `d0f0edf` | QA | Interna (instrumento) | A-01..A-05 são verificações estáticas por padrão textual e por IL. Código que contorne os padrões de forma deliberada escaparia: chave de configuração montada por concatenação, relógio obtido por reflexão ou por SQL montado dinamicamente | Três fontes complementares (grafo, fonte, IL); self-tests com controle positivo; checklist de revisão do Tech Lead (seção 10 do `TECH_LEAD.md`); o teste de equivalência E1=E2=E3 (M4) é a defesa final para assimetrias entre estratégias | Monitorada |
 
 ---
 
@@ -240,3 +381,10 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-27 | Senior Dev | M1-SD-02 (TDD): `LicensePlate`, `InfractionNotice`, `Severity`, `SeverityPolicy`, `InfractionType` (ADR 0010, R1, R3, R5); 96 testes unitários em `tests/Fines.Domain.Tests/Unit/`; `--ignore-exit-code 8` removido de `Fines.Domain.Tests.csproj`. Verificação na WSL (seção 6.1): `dotnet format --verify-no-changes` saída 0; `dotnet test -c Release` total 97, falhas 0; build Windows 0 erros. Seções 3.1.1, 6.1, 6.4 e 6.6 preenchidas. Branch `feat/m1-value-objects` | `6f9ef1d` |
 | 2026-11-27 | Tech Lead | Revisão de M1-SD-02 (`feat/m1-value-objects`): clone limpo na WSL de `91a7b1f`, restore/format/build sem erros, testes 97/97 aprovados; mesclado com `--no-ff`. Decisões locais aceitas e registradas como esclarecimentos no ADR 0010. Ajustes pedidos para a próxima branch: âncora `\z` em vez de `$` nas regex; `Fine.Receive` deve rejeitar `default(LicensePlate)` | `c5daf11` |
 | 2026-11-27 | Tech Lead | Primeira tentativa de `gh auth login --web` falhou por timeout de rede (`wsarecv`) na troca do código por token; repositório remoto ainda não criado | — |
+| 2026-11-26 | QA | Leitura de `QA.md`, `TECH_LEAD.md`, `SENIOR_DEVELOPER.md`. Achados levados ao Tech Lead antes do M0: SDK .NET 10 ausente (QA-001); FluentAssertions ≥ 8 com licença comercial (QA-002) | — |
+| 2026-11-26 | QA | M1-QA-01: suíte de arquitetura A-01..A-05 em `tests/Architecture.Tests` (grafo de projetos, fonte sem comentários, IL via NetArchTest) com 74 self-tests. Worktree `../mm-qa`, branch `test/m1-architecture` | `d0f0edf` |
+| 2026-11-27 | QA | Passos do `ci.yml` em clone limpo na WSL: restore, format e build sem erros; testes 86/86 | `d0f0edf` |
+| 2026-11-27 | QA | Reprovação por violação deliberada de cada teste A-01..A-05 no repositório real (13 execuções, tabela na seção 5.2) | `d0f0edf` |
+| 2026-11-27 | QA | M1-QA-03: teste de `coverlet.MTP` 10.1.1 (MIT) num clone descartável na WSL: integra ao Microsoft.Testing.Platform 2.5.2 sem alterar a versão resolvida; gera Cobertura por projeto de teste. Proposta enviada ao Tech Lead; nada adicionado ao repositório | — |
+| 2026-11-27 | QA | Seções 5 (inventário, evidências, casos F-08) e 7 (estrutura de PI1–PI8, P1–P3, parâmetros, descartes); acréscimos em 4 (EQ1/A-03) e 9 (T-05) | este commit |
+| 2026-11-27 | QA | Branch `test/m1-architecture` rebaseada sobre `main` (`3c091c3`, após M1-SD-02). `d0f0edf` passou a ser `c99a189`, com conteúdo idêntico em `tests/Architecture.Tests`. As evidências acima citam `d0f0edf` porque foram produzidas nele; os passos do CI foram repetidos no topo rebaseado (seção 5.3) | `c99a189` |
