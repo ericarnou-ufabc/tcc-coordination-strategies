@@ -219,7 +219,36 @@ Alvo ausente (projeto ou pasta renomeada ou removida) conta como violação. Ass
 Cada teste de A-01 a A-05 escrito pelo QA reprovou em pelo menos uma violação deliberada, e nenhuma violação reprovou um teste de outra regra. O teste do M0 (`ProjectReferenceTests`) não foi reexercitado aqui; sua verificação negativa está registrada pelo Tech Lead na seção 1.
 
 #### Funcionais de domínio (F-01..F-09) — `tests/Fines.Domain.Tests/Acceptance`, M1-QA-02
-*(em andamento; rastreabilidade F-xx → método de teste será acrescentada aqui)*
+Testes escritos contra a API pública de `docs/tasks/M1.md`, independentes dos testes unitários do Sênior. O oráculo vem do ADR 0010, nunca do código testado: os 24 valores de F-09 foram calculados à mão a partir da tabela R5. Cada cenário verifica também o conjunto de steps executados, que é a grandeza comparada pelo teste de equivalência.
+
+| Caso | Teste(s) (`Fines.Domain.Tests.Acceptance`) | Steps esperados |
+|---|---|---|
+| F-01 | `PipelineOutcomeAcceptanceTests.F01_valid_fine_in_fleet_with_active_rental_within_deadline_is_nominated` | 1–6 |
+| F-02 | `...F02_near_deadline_is_detected_in_step_5_and_still_nominated` | 1–6 |
+| F-03 | `...F03_expired_deadline_is_detected_in_step_5_and_billed` | 1–6 |
+| F-04 | `...F04_duplicate_notice_skips_to_step_6_for_manual_review_without_other_effects`; chave R4 em `F07InfractionNoticeAcceptanceTests.F04_key_differently_spelled_copies_of_a_notice_are_equal` | 1, 6 |
+| F-05 | `...F05_plate_not_in_fleet_skips_to_step_6_for_manual_review` | 1, 2, 6 |
+| F-06 | `...F06_no_active_rental_skips_to_step_6_for_manual_review`, `...F06_rental_without_driver_in_user_service_is_no_active_rental_and_keeps_rental_id` | 1, 2, 3, 6 |
+| F-07 | `F07LicensePlateAcceptanceTests.*` (R3), `F07InfractionNoticeAcceptanceTests.F07_*` (R1), `F07FineReceiveAcceptanceTests.*` (invariantes). Validador de payload: pendente (M1-SD-06 / M1-QA-04) | — |
+| F-08 | M2 (lista abaixo) | — |
+| F-09 | `F09ClassificationAcceptanceTests.*`: 24 combinações; multiplicador, severidade e código inválidos; regressão QA-004 | — |
+| R6 | `R6DeadlineBoundaryAcceptanceTests.*`: restante de 30 d, 5 d + 1 tick, 5 d, 1 tick, 0, −1 tick, −10 d (política e entidade); independência de fuso | — |
+| R8 | `PipelineOutcomeAcceptanceTests.R8_routing_table` (6 linhas) | conforme a linha |
+| R11 | `...R11_no_step_runs_after_routing_and_routing_is_not_reentrant`, `...R11_routing_requires_an_early_outcome_or_a_completed_deadline_check` | — |
+
+Total: 109 testes de aceitação em `187350c`.
+
+**Sensibilidade a erros de regra** (2026-11-27, clone limpo de `187350c` na WSL). Um erro plausível por vez foi introduzido no domínio e depois revertido:
+
+| Erro introduzido | Falhas (de 109) | Testes reprovados |
+|---|---|---|
+| nenhum | 0 | — |
+| R6: `NearDeadline` com `<` em vez de `<=` | 4 | `R6_boundary_through_policy_and_through_fine`, `R6_outcome_depends_on_instants_not_on_utc_offsets` |
+| R6: `Expired` com `< 0` em vez de `<= 0` | 2 | `R6_boundary_through_policy_and_through_fine`, `R8_routing_table` |
+| R8: `Expired` → `ManualReview` | 2 | `F03_expired_deadline_is_detected_in_step_5_and_billed`, `R8_routing_table` |
+| R5: valor-base de `Serious` = 195,32 | 7 | `F09_points_and_amount_match_the_R5_table`, `F01_...` |
+| R7: locação sem condutor tratada como `Identified` | 1 | `F06_rental_without_driver_in_user_service_is_no_active_rental_and_keeps_rental_id` |
+| nenhum, após reverter | 0 | — |
 
 **F-08 — casos definidos agora, implementação no M2 (Rental Service, ADR 0010 R7).** Regra: locação ativa em `t` sse `start_at ≤ t < end_at`, com `end_at IS NULL` significando "em curso".
 
@@ -239,6 +268,9 @@ Cada teste de A-01 a A-05 escrito pelo QA reprovou em pelo menos uma violação 
 | Data | Branch / commit | Onde | Comando | Total | Aprovados | Falhas | Observação |
 |---|---|---|---|---|---|---|---|
 | 2026-11-27 | `test/m1-architecture` / `d0f0edf` | WSL, clone limpo | passos do `ci.yml` | 86 | 86 | 0 | todos em `Architecture.Tests`. `Fines.Domain.Tests` e `Fines.Application.Tests` ainda não têm testes |
+| 2026-11-27 | `test/m1-acceptance` / `4a3599b` (pré-rebase; hoje `6b748ae`) | WSL, clone limpo | passos do `ci.yml` | 259 | 258 | 0 | 1 ignorado de propósito: regressão de QA-004, ainda aberto naquela base |
+| 2026-11-27 | `test/m1-acceptance` / `4fd290c` (pré-rebase; hoje `d307379`) | WSL, clone limpo | passos do `ci.yml` | 265 | 263 | 1 | falha no **próprio teste**: o escape `\u` se perdeu na edição e gerou o caso ASCII válido `"DETR0131"`; os casos de placa equivalentes passavam por motivo errado. Corrigido em `d71772c` |
+| 2026-11-27 | `test/m1-acceptance` / `187350c` | WSL, clone limpo | passos do `ci.yml` | 352 | 352 | 0 | 109 de aceitação; regressão de QA-004 reativada e verde |
 
 ### 5.4 Cobertura (M1-QA-03)
 *(proposta enviada ao Tech Lead; registrar aqui a ferramenta aceita, a versão, a licença e o comando)*
@@ -250,6 +282,9 @@ Cada teste de A-01 a A-05 escrito pelo QA reprovou em pelo menos uma violação 
 | QA-001 | `[toolchain][all] .NET 10 SDK missing on dev machine (only 8.0.427)` | todas, igualmente | bloqueava o build | Resolvido pelo Tech Lead: SDK 10.0.404 + `global.json` (`rollForward: disable`) |
 | QA-002 | `[deps][all] FluentAssertions >= 8 is commercially licensed` | nenhuma (dependência de teste) | risco de licença na publicação do código | Prevenido antes da adoção: vetado no `Directory.Packages.props` (ADR 0011); asserções com xUnit `Assert` |
 | QA-003 | `[test][all] M0 A-01 test misses unused ProjectReference` | nenhuma | o teste por `GetReferencedAssemblies` não vê referência de projeto sem uso no código | Coberto pelo teste de grafo `A01_domain_project_references_no_project_and_no_package`; o teste do M0 foi mantido |
+| QA-004 | `[domain][all] InfractionType.Create accepts code with trailing newline ("7455-0\n")` | todas, igualmente | o Step 4 lançaria exceção (defeito) para um tipo com `\n` final; não é assimétrico entre estratégias. Causa: regex com `$`, que em .NET casa antes de um `\n` final | Confirmado em `4a3599b` ("No exception was thrown"). Corrigido pelo Sênior com `\z` (`472efd2`); regressão verde em `187350c` |
+| QA-005 | `[review][all] InfractionType unit test derives expected points from SeverityPolicy` | nenhuma | um erro na tabela R5 passaria no teste unitário de `InfractionType` | Mitigado pelo oráculo independente de F-09 (o erro introduzido 195,32 reprovou 7 testes) |
+| QA-006 | `[test][all] probe: non-ASCII letters folded to [A-Z] by uppercasing?` | nenhuma | hipótese: `ı`/`ſ` virariam `I`/`S` e seriam aceitos | Refutada por sonda na WSL (rejeitados com `InvariantGlobalization=true`); fixado em testes |
 
 ---
 
@@ -415,3 +450,5 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-27 | Tech Lead | Revisão de M1-SD-04/SD-05 (`feat/m1-pipeline-ports`): assinaturas das portas aceitas; mesclado; clone limpo na WSL com script em arquivo (sem passar pelo PowerShell; logs preservados, confirmando a hipótese de corrupção de caracteres): testes 271/271 | `52e3418` |
 | 2026-11-27 | Tech Lead | Defeito encontrado (relatado pelo Desenvolvedor Sênior): o lock file de `Fines.Domain` e os 5 lock files que dependem dele mantinham a entrada de projeto `BuildingBlocks` deixada pela verificação negativa do M0 (`f37ff1d`). `dotnet restore --locked-mode` não valida entradas de projeto, só de pacote. Correção: lock files regenerados (`dotnet restore --force-evaluate`) e novo passo no CI que regenera e exige `git diff --exit-code` nos lock files. Na WSL: com a `main` antiga o passo falha (5 arquivos diferentes); com a correção passa | (PR #2) |
 | 2026-11-27 | Tech Lead | ADR 0010: esclarecimento sobre a validação do Step 1 (validador síncrono só de formato; existência do código de infração verificada no handler; `CaptureCommand` com o payload bruto) | (PR #2) |
+| 2026-11-27 | QA | M1-QA-02: 109 testes de aceitação (F-01..F-07, F-09, limites de R6, tabela R8, R11) em `tests/Fines.Domain.Tests/Acceptance`, com sensibilidade a 5 erros de regra introduzidos (seção 5.2). M1-QA-04: revisão pós-merge de M1-SD-02/03; QA-004 confirmado e corrigido, QA-005 e QA-006 registrados. Branch `test/m1-acceptance` | `187350c` |
+| 2026-11-27 | Tech Lead | Revisão de M1-QA-02 (`test/m1-acceptance`, cabeça `c732728`): 109 testes de aceitação só em `tests/Fines.Domain.Tests/Acceptance/`; oráculo do F-09 conferido à mão por amostragem (3 produtos); limites do R6 nos dois lados de cada fronteira. Achados QA-004 (corrigido em M1-SD-03), QA-005 (sem ação) e QA-006 (refutado) aceitos. Mesclado via PR | (PR #3) |
