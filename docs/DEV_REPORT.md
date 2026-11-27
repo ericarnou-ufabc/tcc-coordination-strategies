@@ -294,8 +294,9 @@ No CI (`ci.yml`, passos depois do build), o resumo vai para o resumo do job e `c
 | Data | Branch / commit | Onde | Testes | Linhas | Ramos | Por assembly (linhas / ramos) |
 |---|---|---|---|---|---|---|
 | 2026-11-27 | `test/m1-coverage` / `7a8f2d0` (sobre `main` `a01126d`) | WSL, clone limpo, passos do `ci.yml` incluindo "Verify lock files are current" | 380/380 | 97,9% (187 de 191) | 100% (116 de 116) | `Fines.Domain` 100% / 100%, com 100% em `DeadlinePolicy`, `Fine`, `InfractionNotice`, `InfractionType`, `LicensePlate` e `SeverityPolicy`. `Fines.Application` 100% / 100% (`StepResult`, `StepTransition`). `Fines.Api` 0%: as 4 linhas de `Program.cs` não têm teste, o que é esperado no M1. `BuildingBlocks` e `Fines.Infrastructure` sem linhas cobríveis nessa base |
+| 2026-11-27 | `test/m1-coverage` / `f4afd45` (PR #6) | GitHub Actions, `ubuntu-24.04`, execução `45995379463` | 380/380 | 97,9% (187 de 191) | 100% (116 de 116) | idêntico à linha anterior. Todos os passos do `ci.yml` com sucesso; artefato `coverage-report` publicado |
 
-O ReportGenerator marca "Method coverage" como recurso pago; usamos só linhas e ramos. A execução no GitHub Actions será registrada aqui quando o PR rodar.
+O ReportGenerator marca "Method coverage" como recurso pago; usamos só linhas e ramos.
 
 ### 5.5 Defeitos e achados
 
@@ -476,3 +477,4 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-27 | QA | M1-QA-02: 109 testes de aceitação (F-01..F-07, F-09, limites de R6, tabela R8, R11) em `tests/Fines.Domain.Tests/Acceptance`, com sensibilidade a 5 erros de regra introduzidos (seção 5.2). M1-QA-04: revisão pós-merge de M1-SD-02/03; QA-004 confirmado e corrigido, QA-005 e QA-006 registrados. Branch `test/m1-acceptance` | `187350c` |
 | 2026-11-27 | Tech Lead | Revisão de M1-QA-02 (`test/m1-acceptance`, cabeça `c732728`): 109 testes de aceitação só em `tests/Fines.Domain.Tests/Acceptance/`; oráculo do F-09 conferido à mão por amostragem (3 produtos); limites do R6 nos dois lados de cada fronteira. Achados QA-004 (corrigido em M1-SD-03), QA-005 (sem ação) e QA-006 (refutado) aceitos. Mesclado via PR | (PR #3) |
 | 2026-11-27 | QA | M1-QA-03: `coverlet.MTP` 10.1.1 e ReportGenerator 5.6.1 (ferramenta local); passos de cobertura no `ci.yml` depois do build, com resumo no job e artefato `coverage-report`, sem limite mínimo. Branch reconstruída sobre `a01126d`, com os lock files dos projetos de teste regenerados. Passos do CI reproduzidos em clone limpo na WSL, incluindo a verificação de lock files: 380/380; 97,9% de linhas, 100% de ramos. QA-007 registrado como corrigido pelo PR #2 | `7a8f2d0` |
+| 2026-11-27 | QA | PR #6 aberto (com autorização do autor). GitHub Actions, execução `45995379463`, em `f4afd45`: todos os passos com sucesso; 380/380; 97,9% de linhas e 100% de ramos, idêntico à reprodução local. Resumo de cobertura colado no PR | `f4afd45` |
