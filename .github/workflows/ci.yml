@@ -45,5 +45,28 @@ jobs:
       - name: Build (TreatWarningsAsErrors)
         run: dotnet build -c Release --no-restore
 
-      - name: Test
-        run: dotnet test -c Release --no-build
+      # Coverage (M1-QA-03): coverlet.MTP writes one Cobertura file per test project; ReportGenerator merges them.
+      # Report only: thresholds are enforced at the end of M1 (docs/tasks/M1.md).
+      - name: Test (with coverage)
+        run: >-
+          dotnet test -c Release --no-build
+          --results-directory TestResults
+          --coverlet --coverlet-output-format cobertura
+          --coverlet-include "[Fines.*]*" --coverlet-include "[BuildingBlocks]*"
+          --coverlet-exclude "[*.Tests]*"
+
+      - name: Coverage report
+        if: success() || failure()
+        run: |
+          dotnet tool restore
+          dotnet reportgenerator -reports:"TestResults/**/coverage*.cobertura*.xml" -targetdir:coverage-report \
+            -reporttypes:"Cobertura;MarkdownSummaryGithub;Html"
+          cat coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage-report/
+          if-no-files-found: error
