@@ -20,10 +20,29 @@ Some properties required by the experimental design can only be proven once late
 ### M4 (Outbox/Inbox, E2, E3)
 5. `AsyncOrchestrator` (E2) and the E3 consumers use `StepTransition` (E3 chooses the event type from it); criterion 3 keeps holding.
 6. **Equivalence E1 = E2 = E3** compares, fine by fine, the outcome of each step, the final routing and the **set of executed steps** (from `processing_history`); 100% agreement is required (QA.md §5).
-7. The message count per fine is checked against D11/EQ: E1 = 0; E2 = 2 publications per executed step; E3 = 1 per executed step plus the initial event.
+7. The message count per fine is checked against D11 (**corrected on 2026-11-27, see Corrections**): E1 = 0; E2 = 2 × executed steps; E3 = 1 × executed steps, in publications and in deliveries.
 
 ## Consequences
 Each of these is an acceptance criterion of its milestone, so the milestone can't close without it. The milestone task lists (`docs/tasks/M2.md`, `M3.md`, `M4.md`) copy them when they are written.
 
 ## Alternatives
 Promising them in messages only: rejected (not durable, not verifiable by the Supervisor).
+
+## Corrections
+
+### 2026-11-27 — item 7 (message count), reported by the Supervisor
+The original text ("E3 = 1 per executed step plus the initial event") gives 7 publications on the complete path and contradicts D11 / TECH_LEAD.md §3 (E3 = 6 + 6). In E3 the initial event `Event.FineReceived` is the message that triggers Step 1, so it is already one of the per-step messages. Step 6 (`Routing`) is terminal and publishes nothing. Corrected rule, for publications and for deliveries:
+
+- E1 = 0
+- E2 = 2 × executed steps (`Command.Step{n}` + `Response.Step{n}` for each executed step)
+- E3 = 1 × executed steps (`Event.FineReceived`, then `Event.Step{n}Completed` for each non-terminal step that continues, or `Event.EarlyTermination` to reach Step 6)
+
+| Path | Executed steps | E1 | E2 | E3 (messages) |
+|---|---|---|---|---|
+| Complete | 1, 2, 3, 4, 5, 6 | 0 | 12 | 6: `FineReceived`, `Step1..5Completed` |
+| `Duplicate` | 1, 6 | 0 | 4 | 2: `FineReceived`, `EarlyTermination` |
+| `NotInFleet` | 1, 2, 6 | 0 | 6 | 3: `FineReceived`, `Step1Completed`, `EarlyTermination` |
+| `NoActiveRental` | 1, 2, 3, 6 | 0 | 8 | 4: `FineReceived`, `Step1Completed`, `Step2Completed`, `EarlyTermination` |
+
+Added acceptance test (M4): a complete-path fine produces exactly 12 publications / 12 deliveries in E2 and 6 / 6 in E3, and each early path matches its row above.
+QA.md §5 has the same ambiguous wording ("mais o evento inicial"). It is the author's specification, and the Supervisor has raised it with the author; this ADR is the rule the tests follow.
