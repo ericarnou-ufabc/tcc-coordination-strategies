@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BuildingBlocks/BuildingBlocks.csproj" />
+  </Folder>
+  <Folder Name="/src/FineService/">
+    <Project Path="src/FineService/Fines.Api/Fines.Api.csproj" />
+    <Project Path="src/FineService/Fines.Application/Fines.Application.csproj" />
+    <Project Path="src/FineService/Fines.Domain/Fines.Domain.csproj" />
+    <Project Path="src/FineService/Fines.Infrastructure/Fines.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
+    <Project Path="tests/Fines.Application.Tests/Fines.Application.Tests.csproj" />
+    <Project Path="tests/Fines.Domain.Tests/Fines.Domain.Tests.csproj" />
+  </Folder>
+</Solution>

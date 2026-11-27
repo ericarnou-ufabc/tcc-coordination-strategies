@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="NetArchTest.Rules" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BuildingBlocks\BuildingBlocks.csproj" />
+    <ProjectReference Include="..\..\src\FineService\Fines.Domain\Fines.Domain.csproj" />
+    <ProjectReference Include="..\..\src\FineService\Fines.Application\Fines.Application.csproj" />
+    <ProjectReference Include="..\..\src\FineService\Fines.Infrastructure\Fines.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\FineService\Fines.Api\Fines.Api.csproj" />
+  </ItemGroup>
+</Project>
