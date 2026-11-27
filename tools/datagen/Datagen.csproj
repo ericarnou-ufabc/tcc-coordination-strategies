@@ -5,4 +5,8 @@
     <RootNamespace>Datagen</RootNamespace>
     <AssemblyName>datagen</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Pure domain (no dependencies): reuses Severity so generated types are valid InfractionTypes. -->
+    <ProjectReference Include="..\..\src\FineService\Fines.Domain\Fines.Domain.csproj" />
+  </ItemGroup>
 </Project>

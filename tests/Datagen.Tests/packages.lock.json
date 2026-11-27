@@ -210,7 +210,10 @@
         }
       },
       "datagen": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Fines.Domain": "[1.0.0, )"
+        }
       },
       "fines.domain": {
         "type": "Project"
