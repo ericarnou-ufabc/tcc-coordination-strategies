@@ -157,7 +157,7 @@ O R2 exige que o Step 1 rode o `FineIntakeValidator` pelo decorator de validaç�
 - O `FineIntakeValidator` é síncrono e verifica só formato. Ele é o mesmo em `/intake` e no Step 1, de modo que `/intake` não lê o banco antes de gravar `received_at`.
 - A existência do código de infração é verificada no handler do `Capture` com `IInfractionTypeRepository.FindAsync`. `null` é defeito (`InvalidOperationException`; E1 registra no log, E2/E3 mandam a mensagem para a DLQ), porque a carga e os dados de referência vêm da mesma semente.
 
-#### 3.2.5 Os seis steps (M1-SD-06, commits `74221d9`, `acb2c03` e `86d0bc4`)
+#### 3.2.5 Os seis steps (M1-SD-06, commits `2024ab9`, `754f2f0` e `e222dfd`)
 
 Cada step fica em `Fines.Application/Steps/<Step>/`, com `XxxCommand`, `XxxCommandValidator` e `XxxCommandHandler`. Todo handler segue o mesmo roteiro: carrega a multa, chama o método da entidade que decide o desfecho, confirma pela `IUnitOfWork` (uma transação por step) e devolve `StepResult.From(step, desfecho)`. Nenhum handler valida à mão nem escreve em `processing_history`; esse histórico é do `StepExecutor` (M3).
 
@@ -183,7 +183,7 @@ O teste `Capture_called_without_the_validation_decorator_on_invalid_notice_is_a_
 
 O `--ignore-exit-code 8` já não aparece em nenhum `.csproj`. Foi removido de `Fines.Domain.Tests` em `6f9ef1d` e de `Fines.Application.Tests` em `9bc0d68`.
 
-Cobertura medida em clone limpo de `86d0bc4` na WSL, com o comando da seção 5.4:
+Cobertura medida em clone limpo de `e222dfd` na WSL, com o comando da seção 5.4:
 
 ```
 dotnet test -c Release --no-build --results-directory TestResults --coverlet --coverlet-output-format cobertura --coverlet-include "[Fines.*]*" --coverlet-include "[BuildingBlocks]*" --coverlet-exclude "[*.Tests]*" && dotnet tool restore && dotnet reportgenerator -reports:"TestResults/**/coverage*.cobertura*.xml" -targetdir:coverage-report -reporttypes:"TextSummary"
@@ -582,3 +582,5 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-27 | Tech Lead | Decisões do autor: local das medições do cenário A **ainda não definido** (decidir antes do M5; até lá nada é medido nesta máquina); `SUPERVISOR.md` mantido no repositório | — |
 | 2026-11-27 | Senior Dev | M1-SD-06 (TDD): `FineIntake`, `FineIntakeValidator`, os seis pares command/validator/handler, as portas `IFineIntakeReader` e `IFineRepository.Register` (opção A do Tech Lead), `AddPipelineSteps()`, e três métodos novos no domínio (`IsValidIssuingAuthority`, `IsValidNoticeNumber`, `IsValidCode`) para que cada regra de formato exista num lugar só. Seção 3.2.5 | `74221d9`, `acb2c03`, `86d0bc4` |
 | 2026-11-27 | Senior Dev | M1-SD-07: confirmado que não resta `--ignore-exit-code 8` em nenhum `.csproj`. Cobertura em clone limpo de `86d0bc4` na WSL (comando da seção 5.4): 482/482 testes; ramos 100% (148/148); linhas 98,9% (376/380), com 100% em `Fines.Domain`, `Fines.Application` e `BuildingBlocks`; `Fines.Api` 0% (4 linhas de `Program.cs`). Seção 3.2.6. Branch `feat/m1-steps`, rebaseada sobre `2e8f889` | `86d0bc4` |
+| 2026-11-27 | Senior Dev | M1-SD-06 (TDD): `FineIntake`, `FineIntakeValidator`, os seis pares command/validator/handler, as portas `IFineIntakeReader` e `IFineRepository.Register` (opção A do Tech Lead), `AddPipelineSteps()`, e três métodos novos no domínio (`IsValidIssuingAuthority`, `IsValidNoticeNumber`, `IsValidCode`) para que cada regra de formato exista num lugar só. Seção 3.2.5 | `2024ab9`, `754f2f0`, `e222dfd` |
+| 2026-11-27 | Senior Dev | M1-SD-07: confirmado que não resta `--ignore-exit-code 8` em nenhum `.csproj`. Cobertura em clone limpo de `e222dfd` na WSL (comando da seção 5.4): 482/482 testes; ramos 100% (148/148); linhas 98,9% (376/380), com 100% em `Fines.Domain`, `Fines.Application` e `BuildingBlocks`; `Fines.Api` 0% (4 linhas de `Program.cs`). Seção 3.2.6. Branch `feat/m1-steps`, rebaseada sobre `47aad8d` | `e222dfd` |
