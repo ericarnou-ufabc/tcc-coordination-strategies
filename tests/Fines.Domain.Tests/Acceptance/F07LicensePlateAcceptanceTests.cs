@@ -34,6 +34,10 @@ public sealed class F07LicensePlateAcceptanceTests
     [InlineData("ABC1DD3")] // 6th position must be a digit
     [InlineData("ABC1D2D")] // 7th position must be a digit
     [InlineData("ABÇ1234")] // non-ASCII letter
+    [InlineData("ıBC1234")] // dotless i: uppercasing must not fold it into 'I' (InvariantGlobalization)
+    [InlineData("ſBC1234")] // long s: must not fold into 'S'
+    [InlineData("0131BC1234")] // dotless i: uppercasing must not fold it into 'I' (InvariantGlobalization)
+    [InlineData("017FBC1234")] // long s: must not fold into 'S'
     [InlineData("ABC_1234")] // only '-' and ' ' are removed
     [InlineData("ABC.1234")]
     [InlineData("ABC\t1234")] // inner tab is not trimmed
