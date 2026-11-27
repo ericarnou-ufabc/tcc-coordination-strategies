@@ -157,6 +157,48 @@ O R2 exige que o Step 1 rode o `FineIntakeValidator` pelo decorator de validaç�
 - O `FineIntakeValidator` é síncrono e verifica só formato. Ele é o mesmo em `/intake` e no Step 1, de modo que `/intake` não lê o banco antes de gravar `received_at`.
 - A existência do código de infração é verificada no handler do `Capture` com `IInfractionTypeRepository.FindAsync`. `null` é defeito (`InvalidOperationException`; E1 registra no log, E2/E3 mandam a mensagem para a DLQ), porque a carga e os dados de referência vêm da mesma semente.
 
+#### 3.2.5 Os seis steps (M1-SD-06, commits `3ff8f4a`, `917eb84` e `881ca84`)
+
+Cada step fica em `Fines.Application/Steps/<Step>/`, com `XxxCommand`, `XxxCommandValidator` e `XxxCommandHandler`. Todo handler segue o mesmo roteiro: carrega a multa, chama o método da entidade que decide o desfecho, confirma pela `IUnitOfWork` (uma transação por step) e devolve `StepResult.From(step, desfecho)`. Nenhum handler valida à mão nem escreve em `processing_history`; esse histórico é do `StepExecutor` (M3).
+
+| Step | Command | O que o handler faz | Desfechos |
+|---|---|---|---|
+| 1 `Capture` | `CaptureCommand(FineId, FineIntake Intake)` | Constrói os value objects a partir do payload já validado; verifica se o código de infração existe (ausente = defeito); `Fine.Receive`; consulta duplicidade (R4); `fine.Capture`; `IFineRepository.Register(fine)` | `Registered`, `Duplicate` |
+| 2 `VehicleIdentification` | `VehicleIdentificationCommand(FineId)` | Busca a placa no Vehicle Service (HTTP); `fine.IdentifyVehicle` | `Identified`, `NotInFleet` |
+| 3 `DriverIdentification` | `DriverIdentificationCommand(FineId)` | Busca a locação ativa em `OccurredAt` no Rental Service; **só se houver locação**, busca o condutor no User Service; `fine.IdentifyDriver` | `Identified`, `NoActiveRental` |
+| 4 `Classification` | `ClassificationCommand(FineId)` | Lê o tipo de infração (ausente = defeito); `fine.Classify` | `Classified` |
+| 5 `DeadlineCheck` | `DeadlineCheckCommand(FineId)` | `fine.CheckDeadline` (prazo calculado em `DeliveredAt`, R6) | `WithinDeadline`, `NearDeadline`, `Expired` |
+| 6 `Routing` | `RoutingCommand(FineId)` | `fine.Route` (lê só o estado gravado, R8); `MarkCompletedAsync` (`completed_at = clock_timestamp()`, R9) na mesma transação | `DriverNomination`, `Billing`, `ManualReview` |
+
+Decisões locais:
+- **Validação.** O `FineIntakeValidator` (R1, R3) delega os formatos ao domínio. Para isso foram adicionados três métodos públicos ao domínio, sem mudar nada existente: `InfractionNotice.IsValidIssuingAuthority`, `InfractionNotice.IsValidNoticeNumber` e `InfractionType.IsValidCode`. Assim cada regra de formato existe num único lugar; `TryCreate` e `Create` usam os mesmos métodos. Os validadores dos steps 2 a 6 derivam de `FineStepCommandValidator<T>` (id não vazio). O `CaptureCommandValidator` aplica o `FineIntakeValidator` sobre `command.Intake`.
+- **Composição.** `AddPipelineSteps()` registra o despachante, os seis handlers e os validadores. Os validadores são singletons, porque não têm estado. A composição de cada estratégia (M3/M4) chama esse mesmo método, uma vez, em E1, E2 e E3.
+- **Chamadas HTTP por multa.** O Step 3 não chama o User Service quando não há locação ativa. No caminho completo continuam sendo 3 chamadas HTTP por multa, como em TECH_LEAD.md §3. Nas multas sem locação são 2; nas `NotInFleet`, 1; nas `Duplicate`, nenhuma. A regra é a mesma nas três estratégias.
+
+Testes (`tests/Fines.Application.Tests/Steps/`): `FineIntakeValidatorTests` (cada regra do R1), `StepHandlerTests` (cada desfecho de cada step, com fakes em memória, mais os caminhos de defeito) e `PipelineStepsRegistrationTests` (o caminho completo pelos seis steps através do despachante e dos decorators; payload inválido barrado pelo decorator sem persistir nada; id vazio rejeitado nos seis comandos).
+
+O teste `Capture_called_without_the_validation_decorator_on_invalid_notice_is_a_defect` cobre um ramo defensivo que já existia, por isso passou de primeira. Para mostrar que ele detecta o defeito, fiz uma mutação temporária: o handler passou a ignorar o número do aviso. Com a mutação, esse teste e outros 3 falharam; depois o código foi restaurado.
+
+#### 3.2.6 Cobertura e higiene dos testes (M1-SD-07)
+
+O `--ignore-exit-code 8` já não aparece em nenhum `.csproj`. Foi removido de `Fines.Domain.Tests` em `6f9ef1d` e de `Fines.Application.Tests` em `9bc0d68`.
+
+Cobertura medida em clone limpo de `0f2c597` na WSL (antes do último rebase, sobre `19d0109`, que só trouxe documentação do ADR 0012; o código é o mesmo de `881ca84`), com o comando da seção 5.4:
+
+```
+dotnet test -c Release --no-build --results-directory TestResults --coverlet --coverlet-output-format cobertura --coverlet-include "[Fines.*]*" --coverlet-include "[BuildingBlocks]*" --coverlet-exclude "[*.Tests]*" && dotnet tool restore && dotnet reportgenerator -reports:"TestResults/**/coverage*.cobertura*.xml" -targetdir:coverage-report -reporttypes:"TextSummary"
+```
+
+| Medida | Resultado | Meta do M1 (`docs/tasks/M1.md`) |
+|---|---|---|
+| Testes | 482 de 482 aprovados | todos verdes |
+| Ramos, total | 100% (148 de 148) | 100% nos tipos de regra do domínio e em `StepTransition` |
+| Linhas, total | 98,9% (376 de 380) | ≥ 90% em `Fines.Domain` e `Fines.Application/Steps` |
+| `Fines.Domain` | 100% de linhas (`DeadlinePolicy`, `Fine`, `InfractionNotice`, `InfractionType`, `LicensePlate`, `SeverityPolicy`) | — |
+| `Fines.Application` | 100% de linhas (inclui `StepResult`, `StepTransition` e os seis handlers) | — |
+| `BuildingBlocks` | 100% de linhas | — |
+| `Fines.Api` | 0% (as 4 linhas de `Program.cs`, fora do escopo do M1) | — |
+
 ### 3.3 Coordenadores E1/E2/E3
 *(pendente — M3/M4)*
 
@@ -538,3 +580,7 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-27 | Tech Lead | ADR 0012: critérios de aceite levados para M2 (datagen parametrizado nos limiares escalados; duplicatas ≥ 1 000 posições), M3 (teste de arquitetura de tabela de transição única, com verificação negativa; desfechos antecipados → Routing em E1) e M4 (equivalência E1=E2=E3 incluindo o conjunto de steps por multa; contagem de mensagens). Pedido do Supervisor | (PR #9) |
 | 2026-11-27 | Tech Lead | Correção do ADR 0012, item 7 (apontada pelo Supervisor): a contagem de E3 é 1 × steps executados (o `FineReceived` já é a mensagem do Step 1; o Routing não publica), coerente com D11 (E3 = 6 + 6 no caminho completo). Tabela por caminho (completo 12/6; `Duplicate` 4/2; `NotInFleet` 6/3; `NoActiveRental` 8/4) e teste exigido no M4 | (PR #10) |
 | 2026-11-27 | Tech Lead | Decisões do autor: local das medições do cenário A **ainda não definido** (decidir antes do M5; até lá nada é medido nesta máquina); `SUPERVISOR.md` mantido no repositório | — |
+| 2026-11-27 | Senior Dev | M1-SD-06 (TDD): `FineIntake`, `FineIntakeValidator`, os seis pares command/validator/handler, as portas `IFineIntakeReader` e `IFineRepository.Register` (opção A do Tech Lead), `AddPipelineSteps()`, e três métodos novos no domínio (`IsValidIssuingAuthority`, `IsValidNoticeNumber`, `IsValidCode`) para que cada regra de formato exista num lugar só. Seção 3.2.5 | `3ff8f4a`, `917eb84`, `881ca84` |
+| 2026-11-27 | Senior Dev | M1-SD-07: confirmado que não resta `--ignore-exit-code 8` em nenhum `.csproj`. Cobertura em clone limpo de `0f2c597` na WSL (comando da seção 5.4; locks atualizados, `format` saída 0, build 0 erros; código igual ao de `881ca84`): 482/482 testes; ramos 100% (148/148); linhas 98,9% (376/380), com 100% em `Fines.Domain`, `Fines.Application` e `BuildingBlocks`; `Fines.Api` 0% (4 linhas de `Program.cs`). Seção 3.2.6. Branch `feat/m1-steps`, rebaseada sobre `2e8f889` | `881ca84` |
+| 2026-11-27 | Senior Dev | M1-SD-06 (TDD): `FineIntake`, `FineIntakeValidator`, os seis pares command/validator/handler, as portas `IFineIntakeReader` e `IFineRepository.Register` (opção A do Tech Lead), `AddPipelineSteps()`, e três métodos novos no domínio (`IsValidIssuingAuthority`, `IsValidNoticeNumber`, `IsValidCode`) para que cada regra de formato exista num lugar só. Seção 3.2.5 | `3ff8f4a`, `917eb84`, `881ca84` |
+| 2026-11-27 | Senior Dev | M1-SD-07: confirmado que não resta `--ignore-exit-code 8` em nenhum `.csproj`. Cobertura em clone limpo de `0f2c597` na WSL (comando da seção 5.4; locks atualizados, `format` saída 0, build 0 erros): 482/482 testes; ramos 100% (148/148); linhas 98,9% (376/380), com 100% em `Fines.Domain`, `Fines.Application` e `BuildingBlocks`; `Fines.Api` 0% (4 linhas de `Program.cs`). Seção 3.2.6. Branch `feat/m1-steps`, rebaseada sobre `19d0109` | `881ca84` |

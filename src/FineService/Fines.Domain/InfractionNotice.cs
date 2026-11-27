@@ -43,6 +43,14 @@ public sealed partial record InfractionNotice
         return true;
     }
 
+    /// <summary>Whether <paramref name="issuingAuthority"/> is accepted by <see cref="TryCreate"/> (used by the intake validator).</summary>
+    public static bool IsValidIssuingAuthority(string? issuingAuthority) =>
+        IsValid(Normalize(issuingAuthority), MaxAuthorityLength);
+
+    /// <summary>Whether <paramref name="noticeNumber"/> is accepted by <see cref="TryCreate"/> (used by the intake validator).</summary>
+    public static bool IsValidNoticeNumber(string? noticeNumber) =>
+        IsValid(Normalize(noticeNumber), MaxNumberLength);
+
     private static string Normalize(string? raw) => raw?.Trim().ToUpperInvariant() ?? string.Empty;
 
     private static bool IsValid(string value, int maxLength) =>

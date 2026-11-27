@@ -1,0 +1,3 @@
+namespace Fines.Application.Steps.DriverIdentification;
+
+public sealed class DriverIdentificationCommandValidator : FineStepCommandValidator<DriverIdentificationCommand>;

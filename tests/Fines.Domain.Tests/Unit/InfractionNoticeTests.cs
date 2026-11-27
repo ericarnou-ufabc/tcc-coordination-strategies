@@ -81,3 +81,32 @@ public sealed class InfractionNoticeTests
         Assert.NotEqual(upper, other);
     }
 }
+
+public sealed class InfractionNoticePartValidationTests
+{
+    [Theory]
+    [InlineData("DETRSP", true)]
+    [InlineData(" detrsp ", true)] // normalized like TryCreate
+    [InlineData("A1234567890", false)]
+    [InlineData("DET-SP", false)]
+    [InlineData(null, false)]
+    [InlineData(" ", false)]
+    public void IsValidIssuingAuthority_follows_TryCreate(string? value, bool expected)
+    {
+        Assert.Equal(expected, InfractionNotice.IsValidIssuingAuthority(value));
+        Assert.Equal(expected, InfractionNotice.TryCreate(value, "A1", out _));
+    }
+
+    [Theory]
+    [InlineData("A123456", true)]
+    [InlineData("a1234567890123456789", true)] // 20 chars
+    [InlineData("A12345678901234567890", false)] // 21 chars
+    [InlineData("A-1", false)]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    public void IsValidNoticeNumber_follows_TryCreate(string? value, bool expected)
+    {
+        Assert.Equal(expected, InfractionNotice.IsValidNoticeNumber(value));
+        Assert.Equal(expected, InfractionNotice.TryCreate("DETRSP", value, out _));
+    }
+}

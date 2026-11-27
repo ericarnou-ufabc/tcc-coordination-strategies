@@ -93,3 +93,20 @@ public sealed class InfractionTypeTests
         Assert.ThrowsAny<ArgumentException>(() => InfractionType.Create("7455-0", "Speeding", (Severity)99, 1));
     }
 }
+
+public sealed class InfractionTypeCodeFormatTests
+{
+    [Theory]
+    [InlineData("7455-0", true)]
+    [InlineData("0000-9", true)]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("7455", false)]
+    [InlineData("7455-00", false)]
+    [InlineData("7455-0\n", false)]
+    [InlineData(" 7455-0", false)]
+    public void IsValidCode_matches_NNNN_N(string? code, bool expected)
+    {
+        Assert.Equal(expected, InfractionType.IsValidCode(code));
+    }
+}
