@@ -8,7 +8,16 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
+  <ItemGroup Label="Runtime">
+    <!-- Apache-2.0. Pre-approved by the Tech Lead (docs/tasks/M1.md, M1-SD-01). -->
+    <PackageVersion Include="FluentValidation" Version="12.2.0" />
+    <!-- MIT. Same version as the Microsoft.NETCore.App / AspNetCore.App 10.0.15 runtime of SDK 10.0.404. -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+  </ItemGroup>
   <ItemGroup Label="Test">
+    <!-- MIT. Concrete container for dispatcher tests. -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
     <PackageVersion Include="NetArchTest.Rules" Version="1.3.2" />
     <!-- Coverage (M1-QA-03): coverlet.MTP is MIT; native Microsoft.Testing.Platform extension. -->
