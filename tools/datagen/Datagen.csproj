@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Deterministic test-data generator (docs/tasks/M2.md, M2-SD-04). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Datagen</RootNamespace>
+    <AssemblyName>datagen</AssemblyName>
+  </PropertyGroup>
+</Project>

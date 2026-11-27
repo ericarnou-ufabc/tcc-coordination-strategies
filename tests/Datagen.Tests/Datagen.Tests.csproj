@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\tools\datagen\Datagen.csproj" />
+    <!-- Domain rules used as an oracle: generated fines must fall in their intended class under DeadlinePolicy/LicensePlate. -->
+    <ProjectReference Include="..\..\src\FineService\Fines.Domain\Fines.Domain.csproj" />
+  </ItemGroup>
+</Project>
