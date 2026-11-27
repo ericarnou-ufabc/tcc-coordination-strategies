@@ -72,6 +72,16 @@ public sealed class StepHandlerTests
         Assert.Equal(0, _uow.Commits);
     }
 
+    [Fact]
+    public async Task Capture_called_without_the_validation_decorator_on_invalid_notice_is_a_defect()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Capture(ValidIntake() with { NoticeNumber = "A-1" }));
+
+        Assert.Empty(_fines.Fines);
+        Assert.Empty(_fines.DuplicateLookups);
+        Assert.Equal(0, _uow.Commits);
+    }
+
     // ---------- Step 2: VehicleIdentification ----------
 
     [Fact]
