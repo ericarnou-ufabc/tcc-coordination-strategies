@@ -46,7 +46,7 @@ jobs:
         run: dotnet build -c Release --no-restore
 
       # Coverage (M1-QA-03): coverlet.MTP writes one Cobertura file per test project; ReportGenerator merges them.
-      # Report only: thresholds are enforced at the end of M1 (docs/tasks/M1.md).
+      # Thresholds are enforced by "Coverage gate" on the merged report (docs/tasks/M1.md, tools/ci/coverage_gate.py).
       - name: Test (with coverage)
         run: >-
           dotnet test -c Release --no-build
@@ -70,3 +70,8 @@ jobs:
           name: coverage-report
           path: coverage-report/
           if-no-files-found: error
+
+      # Per-assembly thresholds on the MERGED report (coverlet thresholds would apply per test project).
+      - name: Coverage gate
+        run: python3 tools/ci/coverage_gate.py coverage-report/Cobertura.xml | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash -o pipefail {0}
