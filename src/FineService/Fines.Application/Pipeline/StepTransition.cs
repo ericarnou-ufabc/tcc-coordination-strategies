@@ -1,3 +1,5 @@
+using Fines.Domain;
+
 namespace Fines.Application.Pipeline;
 
 /// <summary>
@@ -11,15 +13,21 @@ public static class StepTransition
     /// <exception cref="ArgumentException">The (step, outcome) pair is not in the table.</exception>
     public static PipelineStep? Next(StepResult result) => (result.Step, result.Outcome) switch
     {
-        (PipelineStep.Capture, "Registered") => PipelineStep.VehicleIdentification,
-        (PipelineStep.Capture, "Duplicate") => PipelineStep.Routing,
-        (PipelineStep.VehicleIdentification, "Identified") => PipelineStep.DriverIdentification,
-        (PipelineStep.VehicleIdentification, "NotInFleet") => PipelineStep.Routing,
-        (PipelineStep.DriverIdentification, "Identified") => PipelineStep.Classification,
-        (PipelineStep.DriverIdentification, "NoActiveRental") => PipelineStep.Routing,
-        (PipelineStep.Classification, "Classified") => PipelineStep.DeadlineCheck,
-        (PipelineStep.DeadlineCheck, "WithinDeadline" or "NearDeadline" or "Expired") => PipelineStep.Routing,
-        (PipelineStep.Routing, "DriverNomination" or "Billing" or "ManualReview") => null,
+        (PipelineStep.Capture, nameof(CaptureOutcome.Registered)) => PipelineStep.VehicleIdentification,
+        (PipelineStep.Capture, nameof(CaptureOutcome.Duplicate)) => PipelineStep.Routing,
+        (PipelineStep.VehicleIdentification, nameof(VehicleIdentificationOutcome.Identified)) => PipelineStep.DriverIdentification,
+        (PipelineStep.VehicleIdentification, nameof(VehicleIdentificationOutcome.NotInFleet)) => PipelineStep.Routing,
+        (PipelineStep.DriverIdentification, nameof(DriverIdentificationOutcome.Identified)) => PipelineStep.Classification,
+        (PipelineStep.DriverIdentification, nameof(DriverIdentificationOutcome.NoActiveRental)) => PipelineStep.Routing,
+        (PipelineStep.Classification, nameof(ClassificationOutcome.Classified)) => PipelineStep.DeadlineCheck,
+        (PipelineStep.DeadlineCheck,
+            nameof(DeadlineCheckOutcome.WithinDeadline)
+            or nameof(DeadlineCheckOutcome.NearDeadline)
+            or nameof(DeadlineCheckOutcome.Expired)) => PipelineStep.Routing,
+        (PipelineStep.Routing,
+            nameof(RoutingDecision.DriverNomination)
+            or nameof(RoutingDecision.Billing)
+            or nameof(RoutingDecision.ManualReview)) => null,
         _ => throw new ArgumentException(
             $"No transition for step {result.Step} with outcome '{result.Outcome}'.", nameof(result)),
     };
