@@ -56,6 +56,6 @@ public sealed partial class InfractionType
         return new InfractionType(code, description, severity, multiplier);
     }
 
-    [GeneratedRegex("^[0-9]{4}-[0-9]$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[0-9]{4}-[0-9]\z", RegexOptions.CultureInvariant)]
     private static partial Regex CodePattern();
 }

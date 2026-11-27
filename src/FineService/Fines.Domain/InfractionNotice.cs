@@ -48,6 +48,6 @@ public sealed partial record InfractionNotice
     private static bool IsValid(string value, int maxLength) =>
         value.Length <= maxLength && AlphanumericPattern().IsMatch(value);
 
-    [GeneratedRegex("^[A-Z0-9]+$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Z0-9]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex AlphanumericPattern();
 }

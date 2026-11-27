@@ -72,6 +72,7 @@ public sealed class InfractionTypeTests
     [InlineData("7455-00")]
     [InlineData("A455-0")]
     [InlineData(" 7455-0")]
+    [InlineData("7455-0\n")] // '$' would match before a trailing newline; the anchor must be '\z'
     public void Create_rejects_code_not_in_NNNN_N_format(string? code)
     {
         Assert.ThrowsAny<ArgumentException>(() => InfractionType.Create(code!, "Speeding", Severity.Medium, 1));
