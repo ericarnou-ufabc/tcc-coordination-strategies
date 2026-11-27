@@ -74,7 +74,7 @@ Step 6 reads the fine's own recorded state (not message content), so the decisio
 
 **[author review]** for `NearDeadline` and `Expired`.
 
-### R9. `completed_at`
+### R9. `completed_at` — **superseded by ADR 0013**
 Written by the Step 6 handler, in its transaction, with `clock_timestamp()` (via repository SQL). `StepExecutor` writes only `processing_history`. A fine is complete iff `completed_at IS NOT NULL`.
 
 ### R10. Transition table (`StepTransition.Next`)
