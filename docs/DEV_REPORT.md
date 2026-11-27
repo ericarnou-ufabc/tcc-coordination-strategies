@@ -18,27 +18,29 @@ Documento-base para trechos do TCC. Registra **fatos verificáveis** (data, comm
 
 **Objetivo do código.** Instrumento de medição do experimento que compara três estratégias de coordenação de um pipeline de 6 steps sequencialmente dependentes (processamento de multas de trânsito de uma locadora de motos): E1, orquestração síncrona por invocação direta (linha de base); E2, orquestração assíncrona por mensageria; E3, coreografia assíncrona. A única variável entre E1, E2 e E3 é a coordenação (regras EQ1–EQ8, seção 4). Métricas: latência, vazão, capacidade e custo de coordenação, em dois cenários: A (LocalStack) e B (AWS real).
 
-**Estado em 2026-11-26 (fim da execução do M0, commit `f37ff1d`, branch `chore/m0-bootstrap`).**
+**Estado em 2026-11-26 (fim da execução do M0; `main` em `2f79c73`, merge de `chore/m0-bootstrap`).**
 
 | Marco | Situação | Evidência |
 |---|---|---|
-| M0 — repositório, solução, regras de build, CI | Concluído localmente; **critério de aceite "CI verde em PR vazio" ainda não verificado**: o repositório não tem remoto no GitHub. | `f37ff1d`; build e testes locais (seção 10) |
+| M0 — repositório, solução, regras de build, CI | Concluído localmente e mesclado em `main`; **critério de aceite "CI verde em PR vazio" ainda não verificado**: o repositório não tem remoto no GitHub. Substituto provisório: os passos do `ci.yml` executados num clone limpo em Linux (WSL Ubuntu) passaram | `f37ff1d`, `771ec93`, `2f79c73`; seção 10 |
 | M1 — domínio + 6 handlers + testes unitários | Planejado; tarefas em `docs/tasks/M1.md`; regras de negócio em ADR 0010 | — |
 | M2–M7 | Não iniciados | — |
 
-**Verificações feitas no M0** (máquina de desenvolvimento Windows 11, SDK .NET 10.0.404):
+**Verificações feitas no M0.** Máquina de desenvolvimento: Windows 11 Home 10.0.26300, SDK .NET 10.0.404. Clone limpo em Linux: WSL2 Ubuntu, kernel 6.18.58.1-microsoft-standard-WSL2, SDK .NET 10.0.404.
 
-| Verificação | Comando | Resultado |
-|---|---|---|
-| Build sem avisos | `dotnet build -c Release` | 0 avisos, 0 erros |
-| Testes | `dotnet test -c Release` | total 1, aprovados 1, falhas 0 |
-| Formatação | `dotnet format --verify-no-changes` | código de saída 0 |
-| Restauração com lock files | `dotnet restore --locked-mode` | código de saída 0 |
-| Aviso vira erro (verificação negativa) | variável não usada inserida em `Fines.Domain` | `error CS0219`, build falha |
-| Regra de nomes aplicada no build (verificação negativa) | campo privado sem `_` inserido em `Fines.Domain` | `error IDE1006`, build falha |
-| Teste A-01 detecta violação (verificação negativa) | `Fines.Domain` passa a referenciar `BuildingBlocks` | teste falha (`Assert.Empty() Failure`), código de saída 2 |
+| Verificação | Onde | Comando | Resultado |
+|---|---|---|---|
+| Build sem avisos | Windows | `dotnet build -c Release` | 0 avisos, 0 erros |
+| Testes | Windows, antes do merge | `dotnet test -c Release` | total 1, aprovados 1, falhas 0 |
+| Testes | Windows, após o merge e recompilação limpa | `dotnet test -c Release` | total 1, **falha 1**: `FileLoadException ... Uma política de Controle de Aplicativo bloqueou este arquivo (0x800711C7)` ao carregar `Fines.Domain.dll`. Causa: Smart App Control do Windows ligado (`VerifiedAndReputablePolicyState = 1`). Problema do ambiente, não do código |
+| Formatação | Windows e Linux | `dotnet format --verify-no-changes` | código de saída 0 |
+| Restauração com lock files | Windows e Linux | `dotnet restore --locked-mode` | código de saída 0 |
+| Passos do CI em clone limpo de `main` (`2f79c73`) | Linux (WSL) | restore → format → build → test, como em `ci.yml` | 0 erros; testes total 1, falhas 0. 117 avisos `NETSDK1188` (locale `zh-hant` não reconhecido em recursos de `Microsoft.Testing.Platform.MSBuild` 2.5.2), atribuídos ao contorno `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` usado porque a distribuição WSL não tem `libicu`; a confirmar no runner do GitHub, que tem ICU |
+| Aviso vira erro (verificação negativa) | Windows | variável não usada inserida em `Fines.Domain` | `error CS0219`, build falha |
+| Regra de nomes aplicada no build (verificação negativa) | Windows | campo privado sem `_` inserido em `Fines.Domain` | `error IDE1006`, build falha |
+| Teste A-01 detecta violação (verificação negativa) | Windows | `Fines.Domain` passa a referenciar `BuildingBlocks` | teste falha (`Assert.Empty() Failure`), código de saída 2 |
 
-**Pendências do M0:** criar o repositório remoto no GitHub, abrir o PR de `chore/m0-bootstrap` e registrar aqui a execução verde do CI (link e data).
+**Pendências do M0:** (1) criar o repositório remoto no GitHub, abrir PR e registrar aqui a execução verde do CI (link e data); (2) decidir como rodar testes na máquina Windows com Smart App Control ligado (seção 10, linha de 2026-11-26 sobre o bloqueio).
 
 ---
 
@@ -181,3 +183,6 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-26 | Tech Lead | Problema encontrado: `dotnet format` acusou `IDE1006` que o build não acusava (severidade da regra de nomes não estava definida para o build). Correção no `.editorconfig`; verificação negativa confirmou que o build passou a falhar | `f37ff1d` |
 | 2026-11-26 | Tech Lead | Verificações do M0: build 0 avisos/0 erros; testes 1/1; `format` e `restore --locked-mode` com saída 0; três verificações negativas (seção 1) | `f37ff1d` |
 | 2026-11-26 | Tech Lead | Criados `docs/DEV_REPORT.md` e `docs/tasks/M1.md` (8 tarefas do Desenvolvedor Sênior, 5 do QA) | commit "docs: add development report and M1 task breakdown" (sucessor de `f37ff1d`) |
+| 2026-11-26 | Tech Lead | M0 mesclado em `main` com `--no-ff` | `2f79c73` |
+| 2026-11-26 | Tech Lead | Problema encontrado: após recompilação limpa no Windows, o teste A-01 falha com `FileLoadException` (0x800711C7, "Uma política de Controle de Aplicativo bloqueou este arquivo") ao carregar `Fines.Domain.dll`; Smart App Control ligado (`HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy`, `VerifiedAndReputablePolicyState = 1`). Antes do merge o mesmo teste havia passado na mesma máquina; o bloqueio é do sistema operacional, não do código. Nenhuma configuração de segurança foi alterada | — |
+| 2026-11-26 | Tech Lead | Contorno de verificação: SDK 10.0.404 instalado na WSL Ubuntu (`dotnet-install.sh --version 10.0.404 --install-dir ~/.dotnet`); clone limpo de `main` em `~/mm-ci`; passos do `ci.yml` executados com `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` (WSL sem `libicu`): restore, format e build sem erros; testes 1/1 aprovados | `2f79c73` |
