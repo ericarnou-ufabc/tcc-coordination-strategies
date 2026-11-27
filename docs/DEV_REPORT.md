@@ -113,13 +113,13 @@ Testes: `DeadlinePolicyTests` (8; fronteiras do R6: exatamente 5 dias, 5 dias + 
 
 **Garantia de mesma implementação nas três estratégias.** Os seis handlers, o despachante, a tabela de transição e as portas ficam em `Fines.Application` e `BuildingBlocks`. Nenhum desses tipos conhece a estratégia. E1, E2 e E3 diferem só na implementação de `IPipelineCoordinator` e nos consumidores, escolhidos na composição (M3/M4).
 
-#### 3.2.1 Tipos do pipeline (M1-SD-04, commits `9bc0d68` e `e868e0f`)
+#### 3.2.1 Tipos do pipeline (M1-SD-04, commits `9bc0d68` e `46461c1`)
 
 | Tipo | O que faz | Como foi implementado |
 |---|---|---|
 | `PipelineStep` | Os seis steps, numerados de 1 a 6 | `enum` com valores explícitos |
 | `StepResult(Step, Outcome)` | Resultado de um step. `Outcome` é o nome do membro do enum de desfecho: é o valor gravado em `processing_history.outcome` e transportado nas mensagens (EQ3) | `readonly record struct`. `From<TOutcome>(step, outcome)` confere se o tipo do enum é o do step e se o valor está definido; caso contrário lança `ArgumentException` |
-| `StepTransition.Next` | Tabela de transição do R10 (`null` = fim do pipeline) | Um único `switch` sobre `(step, outcome)`. Os nomes dos desfechos vêm de `nameof(...)` dos enums do domínio, de modo que renomear um membro quebra o build em vez de cair no ramo de erro (ajuste pedido na revisão, `e868e0f`). Par desconhecido lança `ArgumentException`. É a mesma tabela para os orquestradores de E1 e E2 e para os consumidores de E3 |
+| `StepTransition.Next` | Tabela de transição do R10 (`null` = fim do pipeline) | Um único `switch` sobre `(step, outcome)`. Os nomes dos desfechos vêm de `nameof(...)` dos enums do domínio, de modo que renomear um membro quebra o build em vez de cair no ramo de erro (ajuste pedido na revisão, `46461c1`). Par desconhecido lança `ArgumentException`. É a mesma tabela para os orquestradores de E1 e E2 e para os consumidores de E3 |
 | `IPipelineCoordinator`, `IStepExecutor` | Interfaces; implementações no M3 | O parâmetro de `IStepExecutor.ExecuteAsync` chama-se `pipelineStep`, porque `Step` é palavra reservada do VB e o analisador CA1716 (warning como erro) recusa o nome `step` |
 
 Testes: `StepResultTests` e `StepTransitionTests` em `tests/Fines.Application.Tests/Pipeline/`. A tabela esperada está escrita no teste de forma independente da implementação. Um teste adicional confere que essa tabela cobre todos os membros de todos os enums de desfecho, para que um desfecho novo sem transição seja detectado.
@@ -136,7 +136,7 @@ Somente interfaces, todas assíncronas com `CancellationToken`. As assinaturas f
 | `IVehicleClient`, `IRentalClient`, `IUserClient` | `FindByPlateAsync`, `GetActiveRentalAsync(vehicleId, at)`, `FindDriverAsync` | HTTP via ALB nas três estratégias (ADR 0004). DTOs como `record` |
 | `IEventPublisher` | `PublishAsync(OutgoingMessage)` | Grava no outbox, na transação corrente (sem dual write). O `messageId` estável e o `occurredAt` (`clock_timestamp()`) são atribuídos pelo outbox na inserção, nunca pelo consumidor nem por `DateTime.UtcNow`. Não é usado em E1 |
 
-#### 3.2.3 Despachante e decorators (M1-SD-01, commit `b0847c8`)
+#### 3.2.3 Despachante e decorators (M1-SD-01, commit `214eca3`)
 
 | Tipo | O que faz | Como foi implementado |
 |---|---|---|
@@ -504,4 +504,4 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-27 | Tech Lead | Revisão de M1-QA-02 (`test/m1-acceptance`, cabeça `c732728`): 109 testes de aceitação só em `tests/Fines.Domain.Tests/Acceptance/`; oráculo do F-09 conferido à mão por amostragem (3 produtos); limites do R6 nos dois lados de cada fronteira. Achados QA-004 (corrigido em M1-SD-03), QA-005 (sem ação) e QA-006 (refutado) aceitos. Mesclado via PR | (PR #3) |
 | 2026-11-27 | Tech Lead | `docs/tasks/M1.md` atualizado: fluxo por PR no GitHub (rebase sobre `origin/main`, CI verde, lock files regenerados), `-m:2` no build da WSL (VM de 3,7 GB reiniciou duas vezes com builds paralelos das três sessões, relatado pelo Desenvolvedor Sênior), scripts em arquivo em vez de texto passado pelo PowerShell. Revisão do PR #4 (M1-SD-01): aprovado no conteúdo, bloqueado por conflito com `main` (CI não executou) | (PR #5) |
 | 2026-11-27 | Senior Dev | M1-SD-04 e M1-SD-05 registradas (seções 3.2.1 e 3.2.2); mescladas pelo Tech Lead em `52e3418` | `9bc0d68`, `dfc7dc2` |
-| 2026-11-27 | Senior Dev | M1-SD-01 (TDD): despachante com registro explícito, decorators de log (só `Debug`) e validação, `JsonDefaults.Options` único (EQ3); `FluentValidation` 12.2.0 e `Microsoft.Extensions.*` 10.0.15 adicionados; lock files regenerados sobre os do `main` (a entrada antiga `buildingblocks` do lock do `Fines.Domain` já havia sido corrigida no PR #2). Ajuste pedido na revisão da SD-04: `nameof` em `StepTransition`. Decisão do Tech Lead sobre o Step 1 registrada em 3.2.4. Branch `feat/m1-dispatcher` rebaseada sobre `a01126d`. Verificação em clone limpo na WSL após o rebase (`a4bf08c`): locks atualizados (`restore --force-evaluate` sem diferenças), `format` saída 0, build 0 erros, testes total 399, falhas 0 (inclui os testes de aceitação do QA) | `b0847c8`, `e868e0f` |
+| 2026-11-27 | Senior Dev | M1-SD-01 (TDD): despachante com registro explícito, decorators de log (só `Debug`) e validação, `JsonDefaults.Options` único (EQ3); `FluentValidation` 12.2.0 e `Microsoft.Extensions.*` 10.0.15 adicionados; lock files regenerados sobre os do `main` (a entrada antiga `buildingblocks` do lock do `Fines.Domain` já havia sido corrigida no PR #2). Ajuste pedido na revisão da SD-04: `nameof` em `StepTransition`. Decisão do Tech Lead sobre o Step 1 registrada em 3.2.4. Branch `feat/m1-dispatcher` rebaseada sobre `b568751`. Verificação em clone limpo na WSL após o rebase (`14d9551`): locks atualizados (`restore --force-evaluate` sem diferenças), `format` saída 0, build 0 erros, testes total 399, falhas 0 (inclui os testes de aceitação do QA) | `214eca3`, `46461c1` |
