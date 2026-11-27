@@ -16,3 +16,4 @@ An accepted ADR is changed only by a new ADR that supersedes it.
 | [0009](0009-no-workflow-engines-or-saga-frameworks.md) | No workflow engines or saga frameworks | Accepted |
 | [0010](0010-domain-rules-m1.md) | Domain rules for the six steps (M1) | Accepted |
 | [0011](0011-toolchain-and-build-rules.md) | Toolchain and build rules | Accepted |
+| [0012](0012-acceptance-criteria-carried-forward.md) | Acceptance criteria carried forward to M2, M3 and M4 | Accepted |
