@@ -1,3 +1,4 @@
+using System.Globalization;
 using Fines.Application.Steps.Capture;
 
 namespace Fines.Application.Tests.Steps;
@@ -117,6 +118,47 @@ public sealed class FineIntakeValidatorTests
         var intake = StepTestData.ValidIntake() with { DeliveredAt = StepTestData.NotifiedAt.AddTicks(-1) };
 
         AssertFailsOn(intake, nameof(FineIntake.DeliveredAt));
+    }
+
+    // Instants are compared as instants, not as local clock readings (QA review of PR #11).
+
+    [Fact]
+    public void Notification_one_hour_before_occurrence_in_another_offset_fails()
+    {
+        var intake = StepTestData.ValidIntake() with
+        {
+            OccurredAt = DateTimeOffset.Parse("2026-03-10T10:00:00-03:00", CultureInfo.InvariantCulture),
+            NotifiedAt = DateTimeOffset.Parse("2026-03-10T12:00:00Z", CultureInfo.InvariantCulture), // 09:00-03:00
+            DeliveredAt = DateTimeOffset.Parse("2026-03-11T12:00:00Z", CultureInfo.InvariantCulture),
+        };
+
+        AssertFailsOn(intake, nameof(FineIntake.NotifiedAt));
+    }
+
+    [Fact]
+    public void Delivery_one_hour_before_notification_in_another_offset_fails()
+    {
+        var intake = StepTestData.ValidIntake() with
+        {
+            OccurredAt = DateTimeOffset.Parse("2026-03-10T08:00:00-03:00", CultureInfo.InvariantCulture),
+            NotifiedAt = DateTimeOffset.Parse("2026-03-10T10:00:00-03:00", CultureInfo.InvariantCulture),
+            DeliveredAt = DateTimeOffset.Parse("2026-03-10T12:00:00Z", CultureInfo.InvariantCulture), // 09:00-03:00
+        };
+
+        AssertFailsOn(intake, nameof(FineIntake.DeliveredAt));
+    }
+
+    [Fact]
+    public void Later_instant_with_smaller_local_clock_reading_passes()
+    {
+        var intake = StepTestData.ValidIntake() with
+        {
+            OccurredAt = DateTimeOffset.Parse("2026-03-10T10:00:00-03:00", CultureInfo.InvariantCulture), // 13:00Z
+            NotifiedAt = DateTimeOffset.Parse("2026-03-10T14:00:00Z", CultureInfo.InvariantCulture),
+            DeliveredAt = DateTimeOffset.Parse("2026-03-10T12:00:00-03:00", CultureInfo.InvariantCulture), // 15:00Z
+        };
+
+        Assert.True(_validator.Validate(intake).IsValid);
     }
 
     private void AssertFailsOn(FineIntake intake, string property)
