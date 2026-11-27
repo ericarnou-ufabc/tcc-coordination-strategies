@@ -44,6 +44,6 @@ public readonly partial record struct LicensePlate
     public override string ToString() => Value;
 
     // Old format: 3 letters + 4 digits. Mercosul: 3 letters + digit + letter + 2 digits.
-    [GeneratedRegex("^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}\z", RegexOptions.CultureInvariant)]
     private static partial Regex PlatePattern();
 }
