@@ -110,7 +110,52 @@ Decisões locais (enviadas ao Tech Lead para confirmação junto com o pedido de
 Testes: `DeadlinePolicyTests` (8; fronteiras do R6: exatamente 5 dias, 5 dias + 1 tick, 1 tick, 0, −1 tick, entrega no instante da notificação, fusos diferentes) e `FineTests` (52; cada método, cada desfecho, todas as linhas da tabela R8, chamadas fora de ordem e reentrada em step já decidido). Contagem medida com o script da seção 6.1 em `cb8caa5`: `total: 158, failed: 0` (157 do domínio + A-01).
 
 ### 3.2 Steps (`Fines.Application/Steps`)
-*(pendente — M1)*
+
+**Garantia de mesma implementação nas três estratégias.** Os seis handlers, o despachante, a tabela de transição e as portas ficam em `Fines.Application` e `BuildingBlocks`. Nenhum desses tipos conhece a estratégia. E1, E2 e E3 diferem só na implementação de `IPipelineCoordinator` e nos consumidores, escolhidos na composição (M3/M4).
+
+#### 3.2.1 Tipos do pipeline (M1-SD-04, commits `9bc0d68` e `46461c1`)
+
+| Tipo | O que faz | Como foi implementado |
+|---|---|---|
+| `PipelineStep` | Os seis steps, numerados de 1 a 6 | `enum` com valores explícitos |
+| `StepResult(Step, Outcome)` | Resultado de um step. `Outcome` é o nome do membro do enum de desfecho: é o valor gravado em `processing_history.outcome` e transportado nas mensagens (EQ3) | `readonly record struct`. `From<TOutcome>(step, outcome)` confere se o tipo do enum é o do step e se o valor está definido; caso contrário lança `ArgumentException` |
+| `StepTransition.Next` | Tabela de transição do R10 (`null` = fim do pipeline) | Um único `switch` sobre `(step, outcome)`. Os nomes dos desfechos vêm de `nameof(...)` dos enums do domínio, de modo que renomear um membro quebra o build em vez de cair no ramo de erro (ajuste pedido na revisão, `46461c1`). Par desconhecido lança `ArgumentException`. É a mesma tabela para os orquestradores de E1 e E2 e para os consumidores de E3 |
+| `IPipelineCoordinator`, `IStepExecutor` | Interfaces; implementações no M3 | O parâmetro de `IStepExecutor.ExecuteAsync` chama-se `pipelineStep`, porque `Step` é palavra reservada do VB e o analisador CA1716 (warning como erro) recusa o nome `step` |
+
+Testes: `StepResultTests` e `StepTransitionTests` em `tests/Fines.Application.Tests/Pipeline/`. A tabela esperada está escrita no teste de forma independente da implementação. Um teste adicional confere que essa tabela cobre todos os membros de todos os enums de desfecho, para que um desfecho novo sem transição seja detectado.
+
+#### 3.2.2 Portas (M1-SD-05, commit `dfc7dc2`)
+
+Somente interfaces, todas assíncronas com `CancellationToken`. As assinaturas foram aceitas pelo Tech Lead na revisão.
+
+| Porta | Métodos | Observação |
+|---|---|---|
+| `IFineRepository` | `GetAsync`, `ExistsEarlierWithSameNoticeAsync` (R4), `MarkCompletedAsync` (R9) | Não há método `Update`: as alterações na entidade são persistidas por `IUnitOfWork.CommitAsync` (rastreamento de mudanças do EF Core, M3). `GetAsync` de multa inexistente é defeito (`InvalidOperationException`) |
+| `IInfractionTypeRepository` | `FindAsync(code)` | Retorna `null` se o código não existe |
+| `IUnitOfWork` | `CommitAsync` | Transação do handler |
+| `IVehicleClient`, `IRentalClient`, `IUserClient` | `FindByPlateAsync`, `GetActiveRentalAsync(vehicleId, at)`, `FindDriverAsync` | HTTP via ALB nas três estratégias (ADR 0004). DTOs como `record` |
+| `IEventPublisher` | `PublishAsync(OutgoingMessage)` | Grava no outbox, na transação corrente (sem dual write). O `messageId` estável e o `occurredAt` (`clock_timestamp()`) são atribuídos pelo outbox na inserção, nunca pelo consumidor nem por `DateTime.UtcNow`. Não é usado em E1 |
+
+#### 3.2.3 Despachante e decorators (M1-SD-01, commit `214eca3`)
+
+| Tipo | O que faz | Como foi implementado |
+|---|---|---|
+| `ICommand<TResult>`, `ICommandHandler<,>`, `ICommandDispatcher` | Contratos de comando (SENIOR_DEVELOPER.md §4.1) | — |
+| `CommandDispatcher` | Envia o comando ao handler decorado, resolvido no escopo de DI corrente | Registro explícito: `AddCommandHandler<TCommand, TResult, THandler>()` cria, com os tipos genéricos conhecidos em tempo de compilação, uma rota por comando. O despachante monta um `FrozenDictionary` por tipo de comando; o despacho é uma busca no dicionário, sem reflexão e sem varredura de assemblies. Dois handlers para o mesmo comando lançam erro ao construir o despachante; comando sem handler lança `InvalidOperationException` |
+| `LoggingCommandHandlerDecorator` | Decorator externo: registra início, fim e falha, somente em nível `Debug` | `[LoggerMessage]` (gerador de código), que já verifica `IsEnabled` antes de formatar. Com nível `Information` ou superior, como nas execuções medidas, não há custo de formatação no caminho crítico, igualmente em E1, E2 e E3 |
+| `ValidationCommandHandlerDecorator` | Roda todos os `IValidator<TCommand>` registrados; em qualquer falha lança `FluentValidation.ValidationException` com todas as falhas e não chama o handler | Ordem de composição: Logging → Validation → handler (testada) |
+| `JsonDefaults.Options` | A única instância de `JsonSerializerOptions` do sistema (EQ3) | Padrão `Web` (camelCase), sem indentação, enums como texto (números rejeitados), instância somente leitura (`MakeReadOnly`) |
+
+Pacotes adicionados: `FluentValidation` 12.2.0 (Apache-2.0), `Microsoft.Extensions.DependencyInjection.Abstractions` e `Microsoft.Extensions.Logging.Abstractions` 10.0.15 (MIT), e `Microsoft.Extensions.DependencyInjection` 10.0.15 (MIT, só nos testes). A versão 10.0.15 é a mesma do runtime do SDK 10.0.404. Os testes do despachante ficam em `tests/Fines.Application.Tests/BuildingBlocks/`, para não criar um projeto de teste novo nem alterar a solução, que é arquivo do Tech Lead.
+
+#### 3.2.4 Decisão sobre o Step 1 (Tech Lead, 2026-11-27; implementação na M1-SD-06)
+
+O R2 exige que o Step 1 rode o `FineIntakeValidator` pelo decorator de validação, mas um comando que só tem `FineId` não tem o que validar. Decisão (opção A proposta pelo Desenvolvedor Sênior):
+- Steps 2 a 6 mantêm `XxxCommand(Guid FineId)`. O Step 1 usa `CaptureCommand(Guid FineId, FineIntake Intake)`.
+- O `StepExecutor` compartilhado monta o comando do Step 1 lendo o payload bruto por uma porta nova, `IFineIntakeReader.GetAsync(fineId)`. A leitura acontece dentro da transação cronometrada do step, pelo mesmo caminho nas três estratégias.
+- O decorator valida `command.Intake`. O handler constrói os value objects, chama `Fine.Receive`, `ExistsEarlierWithSameNoticeAsync` e `Capture`, e persiste com `IFineRepository.Register(fine)`.
+- O `FineIntakeValidator` é síncrono e verifica só formato. Ele é o mesmo em `/intake` e no Step 1, de modo que `/intake` não lê o banco antes de gravar `received_at`.
+- A existência do código de infração é verificada no handler do `Capture` com `IInfractionTypeRepository.FindAsync`. `null` é defeito (`InvalidOperationException`; E1 registra no log, E2/E3 mandam a mensagem para a DLQ), porque a carga e os dados de referência vêm da mesma semente.
 
 ### 3.3 Coordenadores E1/E2/E3
 *(pendente — M3/M4)*
@@ -123,6 +168,8 @@ Testes: `DeadlinePolicyTests` (8; fronteiras do R6: exatamente 5 dias, 5 dias + 
 
 ### 3.6 Infraestrutura (persistência, mensageria, clientes HTTP, Terraform)
 *(pendente — M3–M6)*
+
+Requisito registrado para o M3 (Tech Lead, revisão da M1-SD-03): o EF Core precisa reidratar `Fine` com todos os desfechos gravados, e o Step 6 em E3 depende disso. A persistência deve usar um construtor ou mapeamento de campos que não passe pela validação de `Fine.Receive` mas preserve o estado exato, e a ida e volta deve ser coberta por teste de integração.
 
 ---
 
@@ -304,6 +351,8 @@ Máquina: Windows 11 Home Single Language 10.0.26300. SDK .NET 10.0.404 instalad
 - Ambiente: `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`.
 - O script interrompe no primeiro estágio que falhar. Isso evita que uma falha de build passe despercebida e os testes rodem sobre binários antigos (seção 6.6, problema 3).
 
+Os testes de arquitetura (A-01 a A-05) localizam a raiz do repositório pela pasta `.git`, que a cópia não inclui; por isso o script define `ARCH_TESTS_REPO_ROOT=~/mm-senior`.
+
 Antes de pedir revisão vale o comando do `docs/tasks/M1.md` ("Working agreement"): clone limpo do branch na WSL.
 
 ### 6.2 Cenário A — LocalStack
@@ -339,6 +388,7 @@ Imagem do LocalStack e providers do Terraform: a registrar no M5.
 | 2 | 2026-11-26 | O SDK na WSL aborta ao iniciar: "Couldn't find a valid ICU package installed on the system" | A distribuição WSL não tem `libicu` | `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` nos comandos executados na WSL. Efeito colateral: avisos `NETSDK1188` (locale `zh-hant` não reconhecido em recursos de `Microsoft.Testing.Platform.MSBuild`), ignorados por não afetarem o build. Os projetos já usam `InvariantGlobalization=true` em tempo de execução, então o comportamento testado é o mesmo |
 | 3 | 2026-11-27 | A primeira versão do script de testes da WSL filtrava a saída do build sem verificar o código de saída. Com um erro de compilação, os testes rodaram sobre os binários antigos e mostraram um resultado que não correspondia ao código atual | Erro no script (código de saída do build ignorado) | Script reescrito com `set -eo pipefail` e parada explícita em cada estágio (restore, build, format, test). Nenhum resultado registrado neste relatório veio da versão defeituosa |
 | 4 | 2026-11-27 | Restore na WSL interrompido com `Restore canceled!` e `MSB4166: Child node ... exited prematurely` | A VM da WSL reiniciou durante o comando (`uptime` = 3 min logo depois), provavelmente por ação de outra sessão compartilhando a mesma distribuição | Reexecução do comando, com êxito. Se o problema se repetir, combinar entre os papéis que ninguém roda `wsl --shutdown` durante a execução de outro |
+| 5 | 2026-11-27 | Recorrência do problema 4: `MSB4166` no build do clone limpo; `uptime` de 4 min logo depois. Na primeira ocorrência o Tech Lead informou não ter executado `wsl --shutdown`; nesta não foi verificado | Causa não confirmada. Hipótese: falta de memória na VM da WSL (3 768 MB no total, `free -m`) com builds paralelos de três sessões (até 8 nós do MSBuild cada) | Repetição com `-m:2` em restore e build, com êxito (0 erros, testes 290/290). Para diagnóstico em nova ocorrência: `dmesg` e o log `MSBuild_*.failure.txt` antes de repetir |
 
 ---
 
@@ -453,3 +503,5 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-27 | QA | M1-QA-02: 109 testes de aceitação (F-01..F-07, F-09, limites de R6, tabela R8, R11) em `tests/Fines.Domain.Tests/Acceptance`, com sensibilidade a 5 erros de regra introduzidos (seção 5.2). M1-QA-04: revisão pós-merge de M1-SD-02/03; QA-004 confirmado e corrigido, QA-005 e QA-006 registrados. Branch `test/m1-acceptance` | `187350c` |
 | 2026-11-27 | Tech Lead | Revisão de M1-QA-02 (`test/m1-acceptance`, cabeça `c732728`): 109 testes de aceitação só em `tests/Fines.Domain.Tests/Acceptance/`; oráculo do F-09 conferido à mão por amostragem (3 produtos); limites do R6 nos dois lados de cada fronteira. Achados QA-004 (corrigido em M1-SD-03), QA-005 (sem ação) e QA-006 (refutado) aceitos. Mesclado via PR | (PR #3) |
 | 2026-11-27 | Tech Lead | `docs/tasks/M1.md` atualizado: fluxo por PR no GitHub (rebase sobre `origin/main`, CI verde, lock files regenerados), `-m:2` no build da WSL (VM de 3,7 GB reiniciou duas vezes com builds paralelos das três sessões, relatado pelo Desenvolvedor Sênior), scripts em arquivo em vez de texto passado pelo PowerShell. Revisão do PR #4 (M1-SD-01): aprovado no conteúdo, bloqueado por conflito com `main` (CI não executou) | (PR #5) |
+| 2026-11-27 | Senior Dev | M1-SD-04 e M1-SD-05 registradas (seções 3.2.1 e 3.2.2); mescladas pelo Tech Lead em `52e3418` | `9bc0d68`, `dfc7dc2` |
+| 2026-11-27 | Senior Dev | M1-SD-01 (TDD): despachante com registro explícito, decorators de log (só `Debug`) e validação, `JsonDefaults.Options` único (EQ3); `FluentValidation` 12.2.0 e `Microsoft.Extensions.*` 10.0.15 adicionados; lock files regenerados sobre os do `main` (a entrada antiga `buildingblocks` do lock do `Fines.Domain` já havia sido corrigida no PR #2). Ajuste pedido na revisão da SD-04: `nameof` em `StepTransition`. Decisão do Tech Lead sobre o Step 1 registrada em 3.2.4. Branch `feat/m1-dispatcher` rebaseada sobre `b568751`. Verificação em clone limpo na WSL após o rebase (`14d9551`): locks atualizados (`restore --force-evaluate` sem diferenças), `format` saída 0, build 0 erros, testes total 399, falhas 0 (inclui os testes de aceitação do QA) | `214eca3`, `46461c1` |
