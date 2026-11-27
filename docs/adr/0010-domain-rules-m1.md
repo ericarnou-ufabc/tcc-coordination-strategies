@@ -92,3 +92,11 @@ Written by the Step 6 handler, in its transaction, with `clock_timestamp()` (via
 - "Now" from `clock_timestamp()` as DeadlineCheck reference: rejected (non-determinism across strategies and over the campaign).
 - Duplicate by DB unique constraint at Capture time: rejected (which fine wins would depend on processing order).
 - Business-day deadline with holiday calendar: rejected for M1 (adds reference data without affecting coordination); can be added by a superseding ADR.
+
+## Clarifications (no change of decision)
+
+| Date | Clarification | Source |
+|---|---|---|
+| 2026-11-27 | R1: `InfractionType.Create` also validates the `NNNN-N` code format, so malformed reference data is rejected when the generator (M2) builds it. | M1-SD-02 review, `c5daf11` |
+| 2026-11-27 | R3: "trim" means `string.Trim()` (all leading/trailing whitespace, including tab and CR/LF); inner spaces and `-` are removed; any other character is rejected. | M1-SD-02 review, `c5daf11` |
+| 2026-11-27 | Patterns are anchored with `\z` (not `$`, which in .NET also matches before a trailing `\n`). | M1-SD-02 review, follow-up |
