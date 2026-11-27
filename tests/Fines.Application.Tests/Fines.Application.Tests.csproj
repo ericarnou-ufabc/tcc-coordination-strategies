@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- M0 only: project has no tests yet; exit code 8 = "zero tests ran". Remove when the first M1 test lands. -->
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --ignore-exit-code 8</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FineService\Fines.Application\Fines.Application.csproj" />
+  </ItemGroup>
+</Project>

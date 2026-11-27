@@ -1,0 +1,31 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.idea/
+TestResults/
+*.trx
+coverage*/
+
+# Terraform: state and local overrides never versioned (TECH_LEAD.md rule 7)
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*.auto.tfvars
+.terraformrc
+
+# Secrets and local environment
+.env
+.env.*
+*.pem
+localstack-auth-token*
+
+# Generated experiment artifacts (results are archived outside the repo)
+results/
+load/data/*.jsonl
