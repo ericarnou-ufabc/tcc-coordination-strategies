@@ -68,7 +68,8 @@ public sealed class F09ClassificationAcceptanceTests
     public void F09_infraction_code_outside_NNNN_N_is_rejected(string code) =>
         Assert.ThrowsAny<ArgumentException>(() => InfractionType.Create(code, "Any", Severity.Medium, 1));
 
-    [Fact(Skip = "QA-004 open: CodePattern uses '$', which matches before a trailing newline; fixed by \\z (ADR 0010 clarification)")]
+    /// <summary>Regression for QA-004: a '$' anchor matches before a trailing newline; the pattern must end in \z.</summary>
+    [Fact]
     public void F09_infraction_code_with_trailing_newline_is_rejected() =>
         Assert.ThrowsAny<ArgumentException>(() => InfractionType.Create("7455-0\n", "Any", Severity.Medium, 1));
 }
