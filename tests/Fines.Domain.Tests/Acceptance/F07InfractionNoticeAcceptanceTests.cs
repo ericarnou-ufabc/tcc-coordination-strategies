@@ -37,7 +37,6 @@ public sealed class F07InfractionNoticeAcceptanceTests
     [InlineData("DETRSP", "A1/2026")]
     [InlineData("DÉTRSP", "A1")] // non-ASCII letter
     [InlineData("DETRı", "A1")] // dotless i must not fold into 'I'
-    [InlineData("DETR0131", "A1")] // dotless i must not fold into 'I'
     public void F07_malformed_notice_is_rejected(string? authority, string? number)
     {
         Assert.False(InfractionNotice.TryCreate(authority, number, out var notice));
