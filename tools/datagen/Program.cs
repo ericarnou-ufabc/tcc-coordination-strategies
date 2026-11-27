@@ -1,1 +1,1 @@
-return 0;
+return Datagen.Cli.Run(args, Console.Out, Console.Error);
