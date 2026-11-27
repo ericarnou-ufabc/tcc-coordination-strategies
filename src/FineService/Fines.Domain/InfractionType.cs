@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 
 namespace Fines.Domain;
@@ -36,7 +37,7 @@ public sealed partial class InfractionType
     /// <exception cref="ArgumentException">Any argument violates R1/R5.</exception>
     public static InfractionType Create(string code, string description, Severity severity, int multiplier)
     {
-        if (code is null || !CodePattern().IsMatch(code))
+        if (!IsValidCode(code))
         {
             throw new ArgumentException($"Infraction code '{code}' is not in the NNNN-N format.", nameof(code));
         }
@@ -55,6 +56,9 @@ public sealed partial class InfractionType
 
         return new InfractionType(code, description, severity, multiplier);
     }
+
+    /// <summary>Whether <paramref name="code"/> has the <c>NNNN-N</c> format (R1); used by the intake validator.</summary>
+    public static bool IsValidCode([NotNullWhen(true)] string? code) => code is not null && CodePattern().IsMatch(code);
 
     [GeneratedRegex(@"^[0-9]{4}-[0-9]\z", RegexOptions.CultureInvariant)]
     private static partial Regex CodePattern();
