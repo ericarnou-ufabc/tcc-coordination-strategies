@@ -161,10 +161,7 @@
         }
       },
       "fines.domain": {
-        "type": "Project",
-        "dependencies": {
-          "BuildingBlocks": "[1.0.0, )"
-        }
+        "type": "Project"
       },
       "fines.infrastructure": {
         "type": "Project",
