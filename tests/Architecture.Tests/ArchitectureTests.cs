@@ -43,4 +43,16 @@ public sealed class ArchitectureTests
     [Fact]
     public void A05_column_default_sql_is_only_clock_timestamp() =>
         RuleAssert.NoViolations("A-05", ArchitectureRules.A05_DefaultValueSqlOnlyClockTimestamp(Repo));
+
+    [Fact]
+    public void D8_no_test_double_types_in_production_code() =>
+        RuleAssert.NoViolations("D8", NoFakesInProductionRules.D8_NoTestDoubleTypesInProductionCode(Repo));
+
+    [Fact]
+    public void D8_no_test_double_in_composition_or_configuration() =>
+        RuleAssert.NoViolations("D8", NoFakesInProductionRules.D8_NoTestDoubleInCompositionOrConfiguration(Repo));
+
+    [Fact]
+    public void D8_no_test_or_mocking_package_in_production_projects() =>
+        RuleAssert.NoViolations("D8", NoFakesInProductionRules.D8_NoTestPackageInProductionProjects(Repo));
 }

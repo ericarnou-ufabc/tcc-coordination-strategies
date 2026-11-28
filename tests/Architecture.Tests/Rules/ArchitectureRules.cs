@@ -210,28 +210,28 @@ public static class ArchitectureRules
 
     public static IEnumerable<Violation> A05_NoProcessClock(RepoLayout layout)
     {
-        var files = SourceFiles.Enumerate(layout.FineService, ".cs").ToList();
+        var files = SourceFiles.Enumerate(layout.Src, ".cs").ToList();
         if (files.Count == 0)
         {
-            return [Missing(layout, Path.Combine(layout.FineService, "**", "*.cs"))];
+            return [Missing(layout, Path.Combine(layout.Src, "**", "*.cs"))];
         }
 
         return files
             .Where(f => !A05Allowlist.ContainsKey(layout.Relative(f)))
             .SelectMany(f => SourceFiles.Find(layout, f, ProcessClock,
-                "Process clock in Fine Service; measurement instants must come from clock_timestamp()"));
+                "Process clock in application code; instants must come from clock_timestamp() (M2: scope src/**)"));
     }
 
     public static IEnumerable<Violation> A05_NoTransactionClockInSql(RepoLayout layout)
     {
-        var files = SourceFiles.Enumerate(layout.FineService, ".cs", ".sql").ToList();
+        var files = SourceFiles.Enumerate(layout.Src, ".cs", ".sql").ToList();
         if (files.Count == 0)
         {
-            return [Missing(layout, Path.Combine(layout.FineService, "**", "*.cs"))];
+            return [Missing(layout, Path.Combine(layout.Src, "**", "*.cs"))];
         }
 
         return files.SelectMany(f => SourceFiles.Find(layout, f, TransactionClock,
-            "SQL clock other than clock_timestamp() in Fine Service"));
+            "SQL clock other than clock_timestamp() in application code"));
     }
 
     /// <summary>
@@ -248,10 +248,10 @@ public static class ArchitectureRules
     /// </summary>
     public static IEnumerable<Violation> A05_DefaultValueSqlOnlyClockTimestamp(RepoLayout layout)
     {
-        var files = SourceFiles.Enumerate(layout.FineService, ".cs").ToList();
+        var files = SourceFiles.Enumerate(layout.Src, ".cs").ToList();
         if (files.Count == 0)
         {
-            yield return Missing(layout, Path.Combine(layout.FineService, "**", "*.cs"));
+            yield return Missing(layout, Path.Combine(layout.Src, "**", "*.cs"));
             yield break;
         }
 

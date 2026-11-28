@@ -34,6 +34,9 @@ public sealed class RuleSelfTests
         ["A05_NoProcessClock"] = ArchitectureRules.A05_NoProcessClock,
         ["A05_NoTransactionClockInSql"] = ArchitectureRules.A05_NoTransactionClockInSql,
         ["A05_DefaultValueSqlOnlyClockTimestamp"] = ArchitectureRules.A05_DefaultValueSqlOnlyClockTimestamp,
+        ["D8_NoTestDoubleTypesInProductionCode"] = NoFakesInProductionRules.D8_NoTestDoubleTypesInProductionCode,
+        ["D8_NoTestDoubleInCompositionOrConfiguration"] = NoFakesInProductionRules.D8_NoTestDoubleInCompositionOrConfiguration,
+        ["D8_NoTestPackageInProductionProjects"] = NoFakesInProductionRules.D8_NoTestPackageInProductionProjects,
     };
 
     [Theory]
@@ -117,6 +120,25 @@ public sealed class RuleSelfTests
         """b.Property(x => x.ReceivedAt).HasDefaultValueSql(DefaultClock);""")]
     [InlineData("A05_DefaultValueSqlOnlyClockTimestamp", "src/FineService/Fines.Infrastructure/Migrations/0001_Init.cs",
         """table.Column<DateTimeOffset>(nullable: false, defaultValueSql: "now()")""")]
+    // A-05 now covers src/** (M2-QA-01), e.g. an auxiliary service.
+    [InlineData("A05_NoProcessClock", "src/RentalService/Rentals.Api/Bad.cs", "var t = DateTime.UtcNow;")]
+    // D8 (no fakes in composition)
+    [InlineData("D8_NoTestDoubleTypesInProductionCode", "src/RentalService/Rentals.Api/Bad.cs",
+        "internal sealed class FakeRentalRepository { }")]
+    [InlineData("D8_NoTestDoubleTypesInProductionCode", "src/VehicleService/Vehicles.Api/Bad.cs",
+        "public sealed record InMemoryVehicleStore;")]
+    [InlineData("D8_NoTestDoubleTypesInProductionCode", "src/UserService/Users.Api/Bad.cs",
+        "namespace Users.Api.Testing.Doubles;")]
+    [InlineData("D8_NoTestDoubleInCompositionOrConfiguration", "src/FineService/Fines.Api/Composition/Bad.cs",
+        "services.AddSingleton<IVehicleClient, StubVehicleClient>();")]
+    [InlineData("D8_NoTestDoubleInCompositionOrConfiguration", "src/RentalService/Rentals.Api/Program.cs",
+        "builder.Services.AddDbContext<RentalDbContext>(o => o.UseInMemoryDatabase(\"rentals\"));")]
+    [InlineData("D8_NoTestDoubleInCompositionOrConfiguration", "src/FineService/Fines.Api/appsettings.json",
+        """{ "Clients": { "Vehicle": "MockVehicleClient" } }""")]
+    [InlineData("D8_NoTestPackageInProductionProjects", "src/FineService/Fines.Application/Fines.Application.csproj",
+        """<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="NSubstitute" /></ItemGroup></Project>""")]
+    [InlineData("D8_NoTestPackageInProductionProjects", "src/FineService/Fines.Domain/Fines.Domain.csproj",
+        """<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" /></ItemGroup></Project>""")]
     public void Planted_violation_is_detected(string rule, string file, string content)
     {
         using var repo = FakeRepo.Clean();
@@ -141,6 +163,10 @@ public sealed class RuleSelfTests
         "public interface IVehicleClient { } // implemented with IHttpClientFactory in Infrastructure")]
     [InlineData("A01_DomainProjectGraph", "src/FineService/Fines.Domain/Fines.Domain.csproj",
         """<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="StyleCop.Analyzers" Version="1.1.118" PrivateAssets="all" /></ItemGroup></Project>""")]
+    [InlineData("D8_NoTestDoubleInCompositionOrConfiguration", "src/FineService/Fines.Infrastructure/Ok.cs",
+        "// Fakes live in tests/**: FakeVehicleClient is not part of production.\nclass C { }")]
+    [InlineData("D8_NoTestDoubleTypesInProductionCode", "src/FineService/Fines.Infrastructure/Ok.cs",
+        "public sealed class Stubborn { } public sealed class MemoryBudget { }")]
     public void Allowed_construct_is_not_flagged(string rule, string file, string content)
     {
         using var repo = FakeRepo.Clean();
