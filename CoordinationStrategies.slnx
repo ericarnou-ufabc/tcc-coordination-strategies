@@ -15,6 +15,7 @@
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
     <Project Path="tests/Datagen.AcceptanceTests/Datagen.AcceptanceTests.csproj" />
     <Project Path="tests/Datagen.Tests/Datagen.Tests.csproj" />
+    <Project Path="tests/Equivalence.Tests/Equivalence.Tests.csproj" />
     <Project Path="tests/Fines.Application.Tests/Fines.Application.Tests.csproj" />
     <Project Path="tests/Fines.Domain.Tests/Fines.Domain.Tests.csproj" />
   </Folder>
