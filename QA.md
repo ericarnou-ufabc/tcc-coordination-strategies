@@ -113,7 +113,7 @@ O experimento só é válido se as três estratégias produzem **exatamente o me
 - 100% das multas com o mesmo desfecho final nas três estratégias.
 - 100% das multas com o mesmo conjunto de steps executados.
 - Nenhuma multa pendente após a drenagem.
-- Contagem de mensagens no broker por multa: E1 = 0; E2 = 2 publicações por step executado; E3 = 1 publicação por step executado (mais o evento inicial).
+- Contagem de mensagens no broker por multa: E1 = 0; E2 = 2 publicações e 2 entregas por step executado; E3 = 1 publicação e 1 entrega por step executado; o evento inicial (Event.FineReceived) conta como o do Step 1; o Step 6 (Routing) não publica. No texto do TCC, 'mensagens na rede' = publicações + entregas (ADR 0013 §3).
 - Chamadas HTTP aos auxiliares por multa iguais nas três.
 
 **Verificação das regras EQ1–EQ8** (checklist por campanha):
