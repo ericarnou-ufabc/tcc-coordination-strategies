@@ -5,8 +5,8 @@ namespace Equivalence.Tests.Snapshots;
 
 /// <summary>
 /// Reads a drained run from <c>fine_service_db</c> into a <see cref="RunSnapshot"/>.
-/// Schema: TECH_LEAD.md §6 and SENIOR_DEVELOPER.md §4.3/§4.6, plus the v0 contract points proposed by QA on
-/// 2026-11-28 (outbox.fine_id and inbox.fine_id; step as int, outcome as enum member name). Adjust only the SQL
+/// Schema: TECH_LEAD.md §6 and SENIOR_DEVELOPER.md §4.3/§4.6, plus the v0 equivalence contracts (docs/tasks/V0.md, decided
+/// 2026-11-28, PR #34: outbox.fine_id and inbox.fine_id; step as int; outcome as enum member name). Adjust only the SQL
 /// constants below if the agreed schema differs.
 /// </summary>
 public static class SnapshotReader
