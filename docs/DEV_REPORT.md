@@ -208,10 +208,47 @@ dotnet test -c Release --no-build --results-directory TestResults --coverlet --c
 *(pendente — M4)*
 
 ### 3.5 Serviços auxiliares (Vehicle, Rental, User)
-*(pendente — M2)*
+
+Fatia 1 do v0 (`docs/tasks/V0.md`), branch `feat/m2-aux-services`, commits `64352fc`, `e5fb421` e `3eb93e7`.
+
+**O que fazem.** São três serviços de leitura sobre dados de referência, cada um com o próprio banco PostgreSQL (ADR 0005): `vehicle_service_db`, `rental_service_db` e `user_service_db`. Atendem às consultas HTTP dos steps 2 e 3, que são iguais nas três estratégias (ADR 0004).
+
+**Como foram implementados.** Cada serviço é uma fatia enxuta, com `<Ns>.Domain` (só a entidade, sem referências) e `<Ns>.Api` (ASP.NET Core Minimal API com EF Core 10.0.15 e o provider Npgsql 10.0.4). Não há camada Application, porque não há regra de negócio além da consulta.
+
+| Serviço | Tabela | Endpoint | Resposta |
+|---|---|---|---|
+| Vehicle | `vehicle(id, plate)`, índice único em `plate` | `GET /vehicles?plate={normalizada}` | 200 `{id, plate}`, 404, ou 400 sem placa |
+| Rental | `rental(id, vehicle_id, driver_id, start_at, end_at)`, índice `(vehicle_id, start_at, end_at)`, `btree_gist` e restrição `rental_no_overlap` (ADR 0014) | `GET /rentals/active?vehicleId=&at=` | 200 `{id, vehicleId, driverId, startAt, endAt}`, 404, ou 400 com parâmetro ausente ou inválido |
+| User | `driver(id, name)` | `GET /drivers/{id}` | 200 `{id, name}` ou 404 |
+
+- **Regra R7 no SQL.** A consulta faz `start_at <= @at AND (end_at IS NULL OR @at < end_at) ORDER BY start_at DESC, id LIMIT 1`. O `at` precisa trazer o fuso explícito (`Z` ou `±hh:mm`); sem fuso o instante seria ambíguo, e a requisição recebe 400. A comparação é feita em UTC.
+- **Leitura.** `AsNoTracking`, sem cache, corpo serializado com a instância única `JsonDefaults.Options` (EQ3), sempre a mesma em E1, E2 e E3.
+- **Migrations** geradas pelo `dotnet ef` 10.0.15, fixado como ferramenta local em `.config/dotnet-tools.json`. A única parte escrita à mão é a restrição `EXCLUDE` do ADR 0014 na migration do Rental. As pastas `Persistence/Migrations` estão marcadas como `generated_code` no `.editorconfig`, porque o código gerado não segue as regras de estilo e não deve ser editado.
+- **Configuração.** Cada serviço tem uma chave própria de string de conexão (`VehicleServiceDb`, `RentalServiceDb`, `UserServiceDb`) e não sobe sem ela. `/health` verifica o próprio banco (503 quando ele está inacessível). As migrations só são aplicadas na inicialização com `Database:ApplyMigrationsOnStartup=true`, usado no Compose e nos testes; em produção (M5/M6) a aplicação será um passo do deploy.
+- **Contador de requisições** (contrato do teste de equivalência, V0.md). O `BuildingBlocks.Web` é um projeto novo, separado do `BuildingBlocks` para que o `Fines.Application` não dependa do ASP.NET Core. Ele conta cada requisição que casa com um endpoint, pelo padrão de rota (ex.: `/drivers/{id:guid}`), inclusive quando o handler lança exceção. `/health` e `/internal/*` não são contados. A contagem fica em `GET /internal/request-counts` (`{ "<rota>": n }`). Implementação sem pacote novo: `ConcurrentDictionary` com `Interlocked.Increment`.
+
+Testes (`tests/AuxiliaryServices.Tests`):
+- **Modelo EF sem banco:** nomes de tabelas e colunas iguais aos do `datagen load` e ids nunca gerados pelo banco.
+- **Host sem banco:** 503 em `/health`, falha de inicialização sem a string de conexão, validação de parâmetros antes de qualquer acesso ao banco, contagem por rota.
+- **PostgreSQL real** (`postgres:17.11`, Testcontainers): migrations, `/health` 200 e a restrição de sobreposição (`23P01`, com back-to-back permitido). Os endpoints rodam sobre o esquema criado pela migration de cada serviço e dados carregados pelo próprio `datagen load`: caminho completo, sem locação, condutor ausente, fronteiras início/fim, independência do fuso e corpo camelCase exato.
 
 ### 3.6 Infraestrutura (persistência, mensageria, clientes HTTP, Terraform)
-*(pendente — M3–M6)*
+
+#### 3.6.1 Clientes HTTP dos serviços auxiliares (fatia 1, commit `8036576`)
+
+`VehicleClient`, `RentalClient` e `UserClient` (`Fines.Infrastructure/Clients`) implementam as portas do M1 como clientes tipados do `IHttpClientFactory`, registrados por `AddAuxiliaryServiceClients(configuration)`.
+
+**Garantia de mesma implementação nas três estratégias.** Há um registro único, com a mesma configuração para os três clientes e para E1, E2 e E3:
+- base URL de `Clients:<Serviço>:BaseUrl`, que é o ALB interno nos cenários A e B e cada serviço no Compose; a inicialização falha se faltar;
+- timeout de 5 s;
+- a mesma política de retry, `TransientRetryHandler`: até 2 novas tentativas após falha de conexão ou 502/503/504, com espera fixa de 100 ms. Ela fica configurada, mas não é exercitada no experimento. Foi escrita à mão em vez de usar `Microsoft.Extensions.Http.Resilience`, cujo pipeline padrão acrescentaria limitador de taxa, circuit breaker e timeouts próprios, comportamento que ninguém pediu.
+
+Não há cache (SENIOR_DEVELOPER.md §4.9). 404 vira `null`; outros erros lançam `HttpRequestException`. Os corpos são lidos com `JsonDefaults.Options`, e o instante da consulta de locação vai no formato round-trip, com fuso.
+
+Testes:
+- **Contra os serviços reais**, hospedados em processo com PostgreSQL carregado pelo `datagen`, sem mocks dos serviços.
+- **Sem Docker**, com um handler de rede roteirizado: mapeamento de status, caminhos e query strings das requisições, timeout e configuração.
+- **Política de retry isolada.**
 
 Requisito registrado para o M3 (Tech Lead, revisão da M1-SD-03): o EF Core precisa reidratar `Fine` com todos os desfechos gravados, e o Step 6 em E3 depende disso. A persistência deve usar um construtor ou mapeamento de campos que não passe pela validação de `Fine.Receive` mas preserve o estado exato, e a ida e volta deve ser coberta por teste de integração.
 
@@ -595,6 +632,12 @@ Acréscimos do M2 (branch `feat/m2-datagen`; versões aprovadas pelo Tech Lead e
 | Imagem PostgreSQL | `postgres:17.11` (publicada em 2026-11-06 no Docker Hub) | PostgreSQL License | `tests/Shared/TestImages.cs` (constante única para todos os projetos de teste) e, na SD-05, `docker-compose.dev.yml`. A versão do RDS no cenário B será 17.x, definida no M6 |
 | Imagem do SDK para testes de integração locais | `mcr.microsoft.com/dotnet/sdk:10.0.404`, digest `sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d` | MIT | só no fluxo local da seção 6.1; o CI usa `actions/setup-dotnet` com `global.json` |
 | Docker Desktop (servidor) | 29.9.2 | — | máquina de desenvolvimento (`docker version`) |
+| `Npgsql.EntityFrameworkCore.PostgreSQL` | 10.0.4 (publicado em 2026-11-20) | PostgreSQL License (OSI) | `Directory.Packages.props` (fatia 1). Exige EF Core 10.0.15 |
+| `Microsoft.EntityFrameworkCore`, `.Relational`, `.Design` | 10.0.15 | MIT | `Directory.Packages.props`; mesma versão do runtime do SDK 10.0.404 |
+| `Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore` | 10.0.15 | MIT | `Directory.Packages.props` (`/health` dos serviços auxiliares) |
+| `Microsoft.Extensions.Http`, `Microsoft.Extensions.Configuration.Abstractions` | 10.0.15 | MIT | `Directory.Packages.props` (clientes do Fine Service) |
+| `Microsoft.AspNetCore.Mvc.Testing` | 10.0.15 | MIT | `Directory.Packages.props` (só testes) |
+| `dotnet-ef` | 10.0.15 | MIT | `.config/dotnet-tools.json` (ferramenta local; gera as migrations) |
 
 Imagem do LocalStack e providers do Terraform: a registrar no M5.
 
@@ -776,3 +819,4 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-27 | QA | M2-QA-04: `tests/Datagen.AcceptanceTests` (32 testes: determinismo EQ8, composição por oráculo independente, garantias de geração, integridade dos dados de referência) e etapa "Datagen determinism" no CI (duas vezes com a mesma semente, uma com outra, cinco arquivos de dados). Sete erros introduzidos no gerador foram todos detectados (seção 5.2) | `de654ba` |
 | 2026-11-28 | QA | Hashes da etapa "Datagen determinism" no GitHub Actions (execução `46097008736`) conferidos contra os da WSL local na seção 5.2: os 10 coincidem (duas sementes × cinco arquivos de dados) | `46097008736` |
 | 2026-11-28 | Tech Lead | Achado do QA: a carga de 1 000 multas da v0 não pode ser gerada (duplicatas precisam de ≥ 1 000 posições antes; ADR 0012 item 2). Carga da v0 redefinida: `--seed 20261127 --fines 2000 --no-rental-variant mixed:0.5` (1 800 completas, 40 duplicadas, 60 fora da frota, 100 sem locação divididas entre sem locação vigente e locação sem condutor), a mesma localmente e no CI; tempo limite de drenagem 240 s. A campanha mantém a variante padrão | (docs/v0-load-size) |
+| 2026-11-28 | Senior Dev | v0 fatia 1: serviços Vehicle, Rental e User (bancos próprios, migrations do `dotnet ef` com a restrição do ADR 0014, endpoints de leitura, `/health`, contador `GET /internal/request-counts`) e clientes HTTP do Fine Service (`Fines.Infrastructure/Clients`). Seções 3.5, 3.6.1 e 6.4. Suíte completa no contêiner do SDK com `CI=true`: 689/689, 0 pulados (integração em PostgreSQL real, dados carregados pelo `datagen load`) | `64352fc`, `e5fb421`, `3eb93e7`, `8036576` |
