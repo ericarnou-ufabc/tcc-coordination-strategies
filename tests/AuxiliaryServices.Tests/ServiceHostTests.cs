@@ -45,6 +45,9 @@ internal static class ServiceHost
     internal interface IDisposableHost : IDisposable
     {
         HttpClient CreateClient();
+
+        /// <summary>Handler that sends requests to the in-process server (for the Fine Service clients under test).</summary>
+        HttpMessageHandler CreateHandler();
     }
 
     private sealed class Host<TMarker>(IReadOnlyDictionary<string, string?> settings) : WebApplicationFactory<TMarker>, IDisposableHost
@@ -57,6 +60,8 @@ internal static class ServiceHost
                 builder.UseSetting(key, value);
             }
         }
+
+        public HttpMessageHandler CreateHandler() => Server.CreateHandler();
     }
 }
 

@@ -14,6 +14,9 @@
     <!-- MIT. Same version as the Microsoft.NETCore.App / AspNetCore.App 10.0.15 runtime of SDK 10.0.404. -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+    <!-- MIT. IHttpClientFactory typed clients and configuration binding for the auxiliary-service clients (v0 slice 1). -->
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />
     <!-- PostgreSQL License (OSI). 10.x line, matching Npgsql.EntityFrameworkCore.PostgreSQL 10 / EF Core 10 (.NET 10 LTS). -->
     <PackageVersion Include="Npgsql" Version="10.0.4" />
     <!-- PostgreSQL License (OSI). Requires EF Core 10.0.15 (published 2026-11-20). Auxiliary services (M2-SD-01). -->

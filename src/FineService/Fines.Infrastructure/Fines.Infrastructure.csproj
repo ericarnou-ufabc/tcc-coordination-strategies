@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Fines.Application\Fines.Application.csproj" />
     <ProjectReference Include="..\Fines.Domain\Fines.Domain.csproj" />
   </ItemGroup>

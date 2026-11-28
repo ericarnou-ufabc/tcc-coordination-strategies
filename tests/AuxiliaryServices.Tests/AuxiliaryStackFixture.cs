@@ -21,7 +21,7 @@ public sealed class AuxiliaryStackFixture : IAsyncLifetime
         Variant = NoRentalVariant.Mixed(0.5m), // includes no-driver rentals (driver missing from User Service)
     };
 
-    private readonly List<IDisposable> _hosts = [];
+    private readonly List<ServiceHost.IDisposableHost> _hosts = [];
     private PostgreSqlContainer? _container;
     private string? _dataDir;
 
@@ -34,6 +34,12 @@ public sealed class AuxiliaryStackFixture : IAsyncLifetime
     public HttpClient Rentals { get; private set; } = null!;
 
     public HttpClient Users { get; private set; } = null!;
+
+    public Func<HttpMessageHandler> VehicleHandler { get; private set; } = null!;
+
+    public Func<HttpMessageHandler> RentalHandler { get; private set; } = null!;
+
+    public Func<HttpMessageHandler> UserHandler { get; private set; } = null!;
 
     public async ValueTask InitializeAsync()
     {
@@ -51,9 +57,9 @@ public sealed class AuxiliaryStackFixture : IAsyncLifetime
         _dataDir = Directory.CreateTempSubdirectory("aux-stack-").FullName;
         Generator.Generate(Options, _dataDir);
 
-        Vehicles = await StartAndLoad(ServiceUnderTest.Vehicle, "vehicle");
-        Rentals = await StartAndLoad(ServiceUnderTest.Rental, "rental");
-        Users = await StartAndLoad(ServiceUnderTest.User, "user");
+        (Vehicles, VehicleHandler) = await StartAndLoad(ServiceUnderTest.Vehicle, "vehicle");
+        (Rentals, RentalHandler) = await StartAndLoad(ServiceUnderTest.Rental, "rental");
+        (Users, UserHandler) = await StartAndLoad(ServiceUnderTest.User, "user");
     }
 
     public async ValueTask DisposeAsync()
@@ -74,7 +80,7 @@ public sealed class AuxiliaryStackFixture : IAsyncLifetime
         }
     }
 
-    private async Task<HttpClient> StartAndLoad(ServiceUnderTest service, string target)
+    private async Task<(HttpClient Client, Func<HttpMessageHandler> Handler)> StartAndLoad(ServiceUnderTest service, string target)
     {
         await using (var admin = new NpgsqlConnection(_container!.GetConnectionString()))
         {
@@ -94,6 +100,6 @@ public sealed class AuxiliaryStackFixture : IAsyncLifetime
 
         // Load into the schema created by the service's own migration (the real target of datagen load).
         await Loader.LoadAsync(LoadPlan.For(target), connectionString, _dataDir!, CancellationToken.None);
-        return client;
+        return (client, host.CreateHandler);
     }
 }

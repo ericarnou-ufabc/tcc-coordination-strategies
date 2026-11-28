@@ -12,5 +12,7 @@
     <ProjectReference Include="..\..\src\UserService\Users.Api\Users.Api.csproj" />
     <ProjectReference Include="..\..\tools\datagen\Datagen.csproj" />
     <ProjectReference Include="..\..\src\BuildingBlocks\BuildingBlocks.csproj" />
+    <ProjectReference Include="..\..\src\BuildingBlocks.Web\BuildingBlocks.Web.csproj" />
+    <ProjectReference Include="..\..\src\FineService\Fines.Infrastructure\Fines.Infrastructure.csproj" />
   </ItemGroup>
 </Project>
