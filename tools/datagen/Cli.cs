@@ -15,7 +15,7 @@ public static class Cli
                            [--no-rental 0.05] [--not-in-fleet 0.03] [--duplicate 0.02]
                            [--nomination-period-days 30] [--near-deadline-days 5]
                            [--no-rental-variant no-rental|no-driver|mixed:<p>]
-          datagen load --target vehicle|rental|user|fine-reference --connection <cs> --in <dir>
+          datagen load --target vehicle|rental|user|fine-reference --connection <cs> [--in .]
         """;
 
     /// <returns>0 on success, 2 on a usage or parameter error (message on <paramref name="stderr"/>).</returns>
@@ -68,7 +68,7 @@ public static class Cli
         return new LoadCommand(
             LoadPlan.For(Required(values, "--target")),
             Required(values, "--connection"),
-            Required(values, "--in"));
+            values.GetValueOrDefault("--in", "."));
     }
 
     private static readonly string[] LoadOptionNames = ["--target", "--connection", "--in"];

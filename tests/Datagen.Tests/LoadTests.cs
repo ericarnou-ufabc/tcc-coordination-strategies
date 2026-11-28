@@ -47,7 +47,6 @@ public sealed class LoadPlanTests
     [Theory]
     [InlineData("--connection", "c", "--in", "d")]
     [InlineData("--target", "user", "--in", "d")]
-    [InlineData("--target", "user", "--connection", "c")]
     [InlineData("--target", "nope", "--connection", "c", "--in", "d")]
     public async Task Invalid_load_arguments_exit_with_2(params string[] args)
     {
@@ -56,6 +55,14 @@ public sealed class LoadPlanTests
 
         Assert.Equal(2, await Cli.RunAsync(["load", .. args], stdout, stderr, TestContext.Current.CancellationToken));
         Assert.NotEmpty(stderr.ToString());
+    }
+
+    [Fact]
+    public void Input_directory_defaults_to_the_current_directory_as_in_the_specification()
+    {
+        var command = Cli.ParseLoad(["--target", "user", "--connection", "Host=db"]);
+
+        Assert.Equal(".", command.InDir);
     }
 
     [Fact]
