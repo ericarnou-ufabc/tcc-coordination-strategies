@@ -18,7 +18,7 @@ The Supervisor also recorded the unit the TCC text uses for messages: "messages 
 ### 1. Completion instant (supersedes ADR 0010 R9)
 `fine.completed_at` is written by the `StepExecutor` when it closes Step 6 (`Routing`), **in the same SQL statement** that sets `processing_history.finished_at` for step 6, with the **same** `clock_timestamp()` value (one value, assigned to both columns). Hence `completed_at = finished_at(6)` exactly. The Routing handler only decides the routing; `IFineRepository.MarkCompletedAsync` is removed or becomes a no-op in M3. The M3 implementation must keep this single-writer rule (StepExecutor is already the only writer of `processing_history`, ADR 0008).
 
-### 2. Duplicate key written at intake (reaffirms ADR 0010 R2)
+### 2. Duplicate key written at intake (reaffirms ADR 0010 R2) — **amended by ADR 0015 §2** (`/intake` no longer validates; it stores the normalized key, or NULL when the notice does not normalize)
 `/intake` inserts `notice_number` and `issuing_authority` together with `received_at`, in the same insert, **already normalized by `InfractionNotice.TryCreate`** (the same rule Step 1 uses), so differently spelled notices compare equal no matter which fine was captured first (QA review of PR #11). `Register` in Step 1 may write the remaining parsed columns but never the key. M3 acceptance test: an original and its duplicate are both received, then the duplicate's Step 1 runs **before** the original's; the duplicate must still be `Duplicate` and the original `Registered`, also when the two notices are spelled differently (e.g. lowercase or surrounding whitespace in one of them).
 
 ### 3. Per-path counts (reference for QA and for the TCC tables)
