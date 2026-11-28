@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Domain of an auxiliary service: no project or package references (same rule as Fines.Domain). -->
+</Project>

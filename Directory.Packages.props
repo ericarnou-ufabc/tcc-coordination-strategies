@@ -14,8 +14,18 @@
     <!-- MIT. Same version as the Microsoft.NETCore.App / AspNetCore.App 10.0.15 runtime of SDK 10.0.404. -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+    <!-- MIT. IHttpClientFactory typed clients and configuration binding for the auxiliary-service clients (v0 slice 1). -->
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />
     <!-- PostgreSQL License (OSI). 10.x line, matching Npgsql.EntityFrameworkCore.PostgreSQL 10 / EF Core 10 (.NET 10 LTS). -->
     <PackageVersion Include="Npgsql" Version="10.0.4" />
+    <!-- PostgreSQL License (OSI). Requires EF Core 10.0.15 (published 2026-11-20). Auxiliary services (M2-SD-01). -->
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <!-- MIT. EF Core 10.0.15 = the runtime version of SDK 10.0.404. -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.15" />
   </ItemGroup>
   <ItemGroup Label="Test">
     <!-- MIT. Concrete container for dispatcher tests. -->
@@ -26,5 +36,7 @@
     <PackageVersion Include="coverlet.MTP" Version="10.1.1" />
     <!-- MIT. Real PostgreSQL in integration tests (image pinned in the tests). -->
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <!-- MIT. In-process hosting of the services in tests (WebApplicationFactory). -->
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
   </ItemGroup>
 </Project>

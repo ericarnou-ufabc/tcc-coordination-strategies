@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- RentalService (M2-SD-01): lean slice, Domain + Api (EF Core/Npgsql, own database). -->
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Rentals.Domain/Rentals.Domain.csproj" />
+    <ProjectReference Include="../../BuildingBlocks/BuildingBlocks.csproj" />
+    <ProjectReference Include="../../BuildingBlocks.Web/BuildingBlocks.Web.csproj" />
+  </ItemGroup>
+</Project>

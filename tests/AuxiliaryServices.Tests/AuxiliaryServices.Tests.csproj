@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\TestImages.cs" Link="Shared\TestImages.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\VehicleService\Vehicles.Api\Vehicles.Api.csproj" />
+    <ProjectReference Include="..\..\src\RentalService\Rentals.Api\Rentals.Api.csproj" />
+    <ProjectReference Include="..\..\src\UserService\Users.Api\Users.Api.csproj" />
+    <ProjectReference Include="..\..\tools\datagen\Datagen.csproj" />
+    <ProjectReference Include="..\..\src\BuildingBlocks\BuildingBlocks.csproj" />
+    <ProjectReference Include="..\..\src\BuildingBlocks.Web\BuildingBlocks.Web.csproj" />
+    <ProjectReference Include="..\..\src\FineService\Fines.Infrastructure\Fines.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
