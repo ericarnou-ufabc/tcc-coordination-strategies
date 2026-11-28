@@ -19,3 +19,4 @@ An accepted ADR is changed only by a new ADR that supersedes it.
 | [0012](0012-acceptance-criteria-carried-forward.md) | Acceptance criteria carried forward to M2, M3 and M4 | Accepted |
 | [0013](0013-completion-instant-and-per-path-counts.md) | Completion instant, duplicate key at intake, and per-path counts | Accepted (supersedes 0010 R9) |
 | [0014](0014-no-overlapping-rentals.md) | Overlapping rentals are rejected by the database | Accepted |
+| [0015](0015-format-validation-inside-step-1.md) | Format validation happens inside Step 1 (D-02, option B) | Accepted (supersedes 0010 R2) |
