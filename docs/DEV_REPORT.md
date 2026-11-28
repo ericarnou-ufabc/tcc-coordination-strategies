@@ -215,6 +215,35 @@ dotnet test -c Release --no-build --results-directory TestResults --coverlet --c
 
 Requisito registrado para o M3 (Tech Lead, revisão da M1-SD-03): o EF Core precisa reidratar `Fine` com todos os desfechos gravados, e o Step 6 em E3 depende disso. A persistência deve usar um construtor ou mapeamento de campos que não passe pela validação de `Fine.Receive` mas preserve o estado exato, e a ida e volta deve ser coberta por teste de integração.
 
+### 3.7 Gerador de dados (`tools/datagen`, M2-SD-04)
+
+Commits `888fcf5`, `25dfab5`, `630bde0`, `e85dd63`, `ed96a49` e `53f0447`, no branch `feat/m2-datagen`. Tudo feito com TDD, conforme a especificação de `docs/tasks/M2.md`.
+
+**O que faz.** `datagen generate` produz, a partir de uma semente e de parâmetros, os dados de referência (`vehicles.csv`, `drivers.csv`, `rentals.csv`, `infraction_types.csv`), a carga (`fines.jsonl`, um payload R1 por linha) e o `manifest.json`. `datagen load` carrega um CSV no banco do serviço dono dele.
+
+**Garantia de mesma implementação nas três estratégias (EQ8).** E1, E2 e E3 recebem os mesmos arquivos byte a byte. A identidade de uma carga é o conjunto dos SHA-256 dos cinco arquivos de dados, nunca o do manifesto, que contém a versão do gerador (nota do Supervisor no M2.md). O gerador não conhece estratégia nenhuma.
+
+| Parte | Como foi implementada |
+|---|---|
+| Aleatoriedade | `DeterministicRandom`: xoshiro256** com estado inicializado por SplitMix64. Não usa `System.Random`, porque a documentação não garante a mesma sequência entre versões do .NET. Um fluxo por arquivo: semente do fluxo = `seed XOR FNV-1a-64(nome do fluxo)`. Inteiros limitados sem viés de módulo; ids são GUIDs v4 gerados do fluxo, nunca `Guid.NewGuid()`. Testes com vetores de referência do SplitMix64 e do xoshiro256** e um valor de caracterização que fixa o esquema de derivação |
+| Composição | `FineComposition`: frações `decimal` (exatas), que precisam ser não negativas e somar exatamente 1. Contagens pelo método do maior resto, com empate decidido pela ordem de `FineClass`. A variante `--no-rental-variant` (`no-rental`, `no-driver`, `mixed:<p>`) divide a contagem "sem locação" pela mesma regra |
+| Locações | Sequenciais por veículo, sem sobreposição (ADR 0014), com intervalo de pelo menos 2 h entre elas; só a última de cada veículo pode ficar aberta. As locações dos casos `no-driver` são locações existentes reatribuídas a condutores que não estão em `drivers.csv` |
+| Posicionamento por classe | Toda multa fica a pelo menos 1 h de cada fronteira de R6 (0 e o limiar de "prazo próximo") e de R7 (início e fim da locação). Caminho completo: dentro de uma locação com condutor existente. `NoRental`: num intervalo sem locação. `NoDriver`: numa locação órfã. `NotInFleet`: placa válida fora da frota. O prazo usa só `--nomination-period-days` e `--near-deadline-days`; a regra continua no `DeadlinePolicy` |
+| Duplicatas | Posições sorteadas a partir de 1 000. Cada uma copia um original não duplicado pelo menos 1 000 linhas antes; uma em cada duas tem o par (autoridade, número) grafado de outro jeito, alternando minúsculas e espaços nas bordas. Os pares dos originais são únicos após a normalização |
+| Arquivos | UTF-8 sem BOM, LF, cultura invariante, ordem fixa de colunas e campos, instantes `yyyy-MM-ddTHH:mm:sszzz` no fuso da data-base, segundos inteiros. Todo texto gerado é ASCII, para que os bytes não dependam de escape em CSV/JSON. Valor de CSV com separador lança exceção |
+| Manifesto | Versão do gerador (`AssemblyInformationalVersion`, que inclui o commit quando compilado num repositório git), todos os parâmetros, contagens por classe e SHA-256 de cada arquivo de dados. O comando imprime `<sha256>  <arquivo>` (formato do `sha256sum`), inclusive o hash do manifesto |
+| Carga | `LoadPlan` mapeia cada `--target` para arquivo, tabela e colunas: `vehicle`→`vehicle`, `rental`→`rental`, `user`→`driver`, `fine-reference`→`infraction_type`. `Loader` faz `TRUNCATE` e `COPY ... FROM STDIN (FORMAT csv, HEADER true)` numa única transação. `--in` é opcional e o padrão é o diretório atual, como na especificação |
+| API em processo | `Generator.Generate(GeneratorOptions, string outDir)` devolve o `Manifest`; é usada pelos testes de aceitação do QA (`tests/Datagen.AcceptanceTests`, M2-QA-04) |
+
+Decisões locais:
+- **O datagen referencia o `Fines.Domain`** só para o enum `Severity`, de modo que todo tipo gerado é um `InfractionType` válido. O domínio não tem dependências (A-01).
+- **O oráculo dos testes é o domínio real.** `LicensePlate`, `InfractionNotice`, `InfractionType` e `DeadlinePolicy` confirmam que cada multa gerada cai na classe pretendida com a regra de produção, não com uma cópia dela.
+- **Teste de integração da carga** contra `postgres:17.11` (Testcontainers). A tabela `rental` do teste tem a restrição `EXCLUDE` do ADR 0014, então a carga das locações geradas comprova que não há sobreposição; outro teste mostra que uma sobreposição deliberada é rejeitada com `23P01`. No CI o teste nunca é pulado.
+
+Medições (comandos e saídas registrados; WSL2 Ubuntu 26.04.1, build Release):
+- Testes do projeto: 116/116 aprovados e 0 pulados, com os 7 de integração rodando contra PostgreSQL real, no contêiner do SDK da seção 6.1 com `CI=true`. Na WSL, sem Docker: 611/611 no total da solução, com os 7 de integração pulados.
+- Tamanho padrão (`--seed 20261127 --fines 100000`, demais valores padrão): `/usr/bin/time` mostrou 1,10 s e 335 432 KB de RSS máximo na primeira execução, e 1,10 s e 338 112 KB na segunda. As duas execuções imprimiram exatamente os mesmos seis hashes (`diff` vazio). Contagens: 85 000 / 5 000 / 0 / 5 000 / 0 / 3 000 / 2 000 (WithinDeadline, NearDeadline, Expired, NoRental, NoDriver, NotInFleet, Duplicate).
+
 ---
 
 ## 4. Garantia de equivalência EQ1–EQ8
@@ -454,6 +483,18 @@ Os testes de arquitetura (A-01 a A-05) localizam a raiz do repositório pela pas
 
 Antes de pedir revisão vale o comando do `docs/tasks/M1.md` ("Working agreement"): clone limpo do branch na WSL.
 
+**A partir do M2** (2026-11-27), o Desenvolvedor Sênior trabalha num clone comum em `C:\Users\dudxs\dev\mm-senior`: fora da pasta do OneDrive e sem worktree. O motivo são os problemas 6 e 7 da seção 6.6, e o Tech Lead aprovou. O `rsync` passou a copiar desse clone, e restore e build rodam com `-m:2` (problema 5).
+
+**Testes de integração com PostgreSQL** (Testcontainers) precisam de um daemon Docker. O Docker Desktop do Windows está ligado, mas a integração com a distribuição Ubuntu da WSL não está ativada (problema 8), e o Smart App Control impede rodar os testes no Windows. Por isso eles rodam dentro de um contêiner do SDK, usando o Docker do Windows pelo socket montado:
+
+```
+docker run --rm -v //var/run/docker.sock:/var/run/docker.sock -v "C:/Users/dudxs/dev/mm-senior:/src:ro" \
+  -e CI=true -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal \
+  mcr.microsoft.com/dotnet/sdk:10.0.404 bash <script: copia /src para /work, restore --locked-mode, build, test>
+```
+
+`CI=true` faz o teste falhar, em vez de ser pulado, se o Docker não estiver acessível. `TESTCONTAINERS_HOST_OVERRIDE` aponta para o host as portas dos contêineres que o Testcontainers cria. A cópia para `/work` evita gravar `bin`/`obj` no checkout do Windows.
+
 ### 6.2 Cenário A — LocalStack
 *(pendente — M5)*
 
@@ -474,6 +515,16 @@ Versões lidas de `global.json`, `Directory.Build.props`, `Directory.Packages.pr
 | `Microsoft.Testing.Platform` / `.MSBuild` | 2.5.2 (transitivo de `xunit.v3`) | `packages.lock.json` |
 | `NetArchTest.Rules` | 1.3.2 | `Directory.Packages.props` |
 
+Acréscimos do M2 (branch `feat/m2-datagen`; versões aprovadas pelo Tech Lead em 2026-11-27):
+
+| Item | Versão | Licença | Onde está fixada |
+|---|---|---|---|
+| `Npgsql` | 10.0.4 | PostgreSQL License (OSI) | `Directory.Packages.props`. Linha 10, a mesma do `Npgsql.EntityFrameworkCore.PostgreSQL` 10 / EF Core 10 (.NET 10 LTS); a 11.0.0 existia e não foi usada |
+| `Testcontainers.PostgreSql` | 4.17.0 | MIT | `Directory.Packages.props` |
+| Imagem PostgreSQL | `postgres:17.11` (publicada em 2026-11-06 no Docker Hub) | PostgreSQL License | `tests/Shared/TestImages.cs` (constante única para todos os projetos de teste) e, na SD-05, `docker-compose.dev.yml`. A versão do RDS no cenário B será 17.x, definida no M6 |
+| Imagem do SDK para testes de integração locais | `mcr.microsoft.com/dotnet/sdk:10.0.404`, digest `sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d` | MIT | só no fluxo local da seção 6.1; o CI usa `actions/setup-dotnet` com `global.json` |
+| Docker Desktop (servidor) | 29.9.2 | — | máquina de desenvolvimento (`docker version`) |
+
 Imagem do LocalStack e providers do Terraform: a registrar no M5.
 
 ### 6.5 Diferenças de configuração entre A e B
@@ -489,6 +540,8 @@ Imagem do LocalStack e providers do Terraform: a registrar no M5.
 | 4 | 2026-11-27 | Restore na WSL interrompido com `Restore canceled!` e `MSB4166: Child node ... exited prematurely` | A VM da WSL reiniciou durante o comando (`uptime` = 3 min logo depois), provavelmente por ação de outra sessão compartilhando a mesma distribuição | Reexecução do comando, com êxito. Se o problema se repetir, combinar entre os papéis que ninguém roda `wsl --shutdown` durante a execução de outro |
 | 5 | 2026-11-27 | Recorrência do problema 4: `MSB4166` no build do clone limpo; `uptime` de 4 min logo depois. Na primeira ocorrência o Tech Lead informou não ter executado `wsl --shutdown`; nesta não foi verificado | Causa não confirmada. Hipótese: falta de memória na VM da WSL (3 768 MB no total, `free -m`) com builds paralelos de três sessões (até 8 nós do MSBuild cada) | Repetição com `-m:2` em restore e build, com êxito (0 erros, testes 290/290). Para diagnóstico em nova ocorrência: `dmesg` e o log `MSBuild_*.failure.txt` antes de repetir |
 | 6 | 2026-11-27 | O worktree `mm-senior` deixou de funcionar: `fatal: gitfile does not point to a valid repository`. Em `.git/worktrees/mm-senior` restavam só `logs`, `refs` e `ORIG_HEAD`; `HEAD`, `gitdir`, `commondir` e o índice tinham sumido. | Não confirmada. Hipótese mais provável (levantada pelo QA): a limpeza automática do git (`gc --auto` → `worktree prune`), disparada nos commits, interrompida no meio pelo bloqueio de arquivos do OneDrive. Há outras duas entradas em `.git/worktrees` com a mesma assinatura (só `logs`, `refs` e `ORIG_HEAD`): `17372-421583cc-…`, antiga, e `mm-qa-review`, que o QA removeu de propósito com `git worktree remove` e que o git não conseguiu apagar por inteiro. O aviso "error: failed to delete ... Permission denied" apareceu em vários commits da sessão. Não há configuração de `gc` no repositório (padrões) | Nenhum trabalho perdido: o branch estava publicado e a cópia limpa. A pasta foi renomeada para `mm-senior-broken-20261127` (sem apagar) e o worktree recriado com `git worktree add ../mm-senior feat/m1-steps`. `diff -rq` entre as duas pastas (sem `bin`/`obj`) mostrou só fim de linha num lock file. `git worktree prune` não foi executado, para não afetar worktrees de outros papéis. Mitigações possíveis (decisão do Tech Lead e do autor, não aplicadas): mover o repositório para fora da pasta do OneDrive ou `git config gc.worktreePruneExpire never` |
+| 7 | 2026-11-27 | Recorrência do problema 6: o worktree recriado às ~09:25 apresentou o mesmo defeito minutos depois | Mesma hipótese do problema 6 (ameaça T-07, seção 9) | Nenhum trabalho perdido (último commit já estava no `main`). O worktree não foi recriado; o trabalho passou para um clone comum fora do OneDrive (seção 6.1), aprovado pelo Tech Lead. A decisão de mover o repositório principal é do autor |
+| 8 | 2026-11-27 | Testes com Testcontainers não acham o Docker na WSL: `Failed to connect to Docker endpoint at 'unix:///var/run/docker.sock'`. Na distribuição, `docker` responde "could not be found in this WSL 2 distro" | O Docker Desktop (29.9.2) está ligado no Windows, mas a integração com a distribuição Ubuntu não está ativada nas configurações dele | Nenhuma configuração do Docker Desktop foi alterada. Os testes de integração rodam num contêiner do SDK 10.0.404 com o socket do Docker do Windows montado (seção 6.1). Sem Docker, fora do CI, os testes de integração são pulados (`Assert.SkipUnless`); com `CI=true` eles nunca são pulados. Defeito do próprio teste encontrado no caminho: o `PostgreSqlBuilder(...).Build()` já procura o Docker, por isso a criação do contêiner foi movida para dentro do `InitializeAsync` protegido |
 
 ---
 
@@ -644,3 +697,4 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-27 | Tech Lead | ADR 0015 e T-03 aceitos pelo Supervisor. Critério do M5 acrescentado ao ADR 0015: a V-01 do runner reprova a execução se, após a drenagem, alguma multa recebida não tiver `processing_history` do step 1 ou alguma DLQ tiver mensagem (o tratamento do defeito difere entre E1 e E2/E3, o que só é aceitável porque não ocorre em execução medida) | (PR #24) |
 | 2026-11-28 | Tech Lead | Erro de processo: ao mesclar o meu PR do critério da V-01, usei o número 24 supondo que seria o dele; o PR recebeu o número 25, e o comando mesclou o PR #24 do QA (QA.md §5, QA-009) sem revisão prévia do Tech Lead. Revisão feita depois do merge: diff igual à redação aprovada pelo autor, 2 arquivos, CI verde (run da cabeça `d92bb94`); nenhuma reversão necessária. A partir de agora o Tech Lead mescla pelo nome da branch, não por número presumido | `416d4b3` |
 | 2026-11-28 | Tech Lead | Correção de rastreabilidade (apontada pelo Supervisor): a linha de 2026-11-27 "ADR 0015 e T-03 aceitos pelo Supervisor. Critério do M5..." cita "(PR #24)"; o critério está no **PR #25** (merge `bafef94`). Auditoria das demais referências "(PR #N)" do Tech Lead na §10 contra os títulos dos PRs no GitHub: nenhuma outra divergência | `bafef94` |
+| 2026-11-27 | Senior Dev | M2-SD-04 (TDD): `tools/datagen` com `generate` e `load` conforme `docs/tasks/M2.md` (seção 3.7); `tests/Shared/TestImages.cs` fixa `postgres:17.11`; pacotes `Npgsql` 10.0.4 e `Testcontainers.PostgreSql` 4.17.0. Medido: 116/116 testes do datagen com integração em PostgreSQL real; geração no tamanho padrão com 100 000 multas em 1,10 s, byte a byte idêntica em duas execuções. Ambiente: clone fora do OneDrive e testes de integração num contêiner do SDK (seções 6.1, 6.4, 6.6 problemas 7 e 8). Branch `feat/m2-datagen` | `888fcf5`…`53f0447` |
