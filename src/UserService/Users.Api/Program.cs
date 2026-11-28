@@ -1,3 +1,4 @@
+using BuildingBlocks.Web;
 using Microsoft.EntityFrameworkCore;
 using Users.Api;
 using Users.Api.Persistence;
@@ -8,6 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("UserServiceDb")
     ?? throw new InvalidOperationException("Missing connection string 'UserServiceDb' (ConnectionStrings__UserServiceDb).");
 builder.Services.AddDbContext<UserDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddRequestCounting();
 builder.Services.AddHealthChecks().AddDbContextCheck<UserDbContext>();
 
 var app = builder.Build();
@@ -19,6 +21,7 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
     await scope.ServiceProvider.GetRequiredService<UserDbContext>().Database.MigrateAsync();
 }
 
+app.UseRequestCounting();
 app.MapHealthChecks("/health");
 app.MapDriverEndpoints();
 

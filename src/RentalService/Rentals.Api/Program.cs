@@ -1,3 +1,4 @@
+using BuildingBlocks.Web;
 using Microsoft.EntityFrameworkCore;
 using Rentals.Api;
 using Rentals.Api.Persistence;
@@ -8,6 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("RentalServiceDb")
     ?? throw new InvalidOperationException("Missing connection string 'RentalServiceDb' (ConnectionStrings__RentalServiceDb).");
 builder.Services.AddDbContext<RentalDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddRequestCounting();
 builder.Services.AddHealthChecks().AddDbContextCheck<RentalDbContext>();
 
 var app = builder.Build();
@@ -19,6 +21,7 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
     await scope.ServiceProvider.GetRequiredService<RentalDbContext>().Database.MigrateAsync();
 }
 
+app.UseRequestCounting();
 app.MapHealthChecks("/health");
 app.MapRentalEndpoints();
 

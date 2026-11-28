@@ -201,6 +201,12 @@
           "FluentValidation": "[12.2.0, )"
         }
       },
+      "buildingblocks.web": {
+        "type": "Project",
+        "dependencies": {
+          "BuildingBlocks": "[1.0.0, )"
+        }
+      },
       "users.domain": {
         "type": "Project"
       },

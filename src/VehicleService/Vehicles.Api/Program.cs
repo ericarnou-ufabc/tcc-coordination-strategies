@@ -1,3 +1,4 @@
+using BuildingBlocks.Web;
 using Microsoft.EntityFrameworkCore;
 using Vehicles.Api;
 using Vehicles.Api.Persistence;
@@ -8,6 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("VehicleServiceDb")
     ?? throw new InvalidOperationException("Missing connection string 'VehicleServiceDb' (ConnectionStrings__VehicleServiceDb).");
 builder.Services.AddDbContext<VehicleDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddRequestCounting();
 builder.Services.AddHealthChecks().AddDbContextCheck<VehicleDbContext>();
 
 var app = builder.Build();
@@ -19,6 +21,7 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
     await scope.ServiceProvider.GetRequiredService<VehicleDbContext>().Database.MigrateAsync();
 }
 
+app.UseRequestCounting();
 app.MapHealthChecks("/health");
 app.MapVehicleEndpoints();
 

@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="../Users.Domain/Users.Domain.csproj" />
     <ProjectReference Include="../../BuildingBlocks/BuildingBlocks.csproj" />
+    <ProjectReference Include="../../BuildingBlocks.Web/BuildingBlocks.Web.csproj" />
   </ItemGroup>
 </Project>

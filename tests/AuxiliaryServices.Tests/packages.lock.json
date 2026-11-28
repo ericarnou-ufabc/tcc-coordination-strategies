@@ -580,6 +580,12 @@
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.15, )"
         }
       },
+      "buildingblocks.web": {
+        "type": "Project",
+        "dependencies": {
+          "BuildingBlocks": "[1.0.0, )"
+        }
+      },
       "datagen": {
         "type": "Project",
         "dependencies": {
@@ -594,6 +600,7 @@
         "type": "Project",
         "dependencies": {
           "BuildingBlocks": "[1.0.0, )",
+          "BuildingBlocks.Web": "[1.0.0, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.15, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",
           "Rentals.Domain": "[1.0.0, )"
@@ -606,6 +613,7 @@
         "type": "Project",
         "dependencies": {
           "BuildingBlocks": "[1.0.0, )",
+          "BuildingBlocks.Web": "[1.0.0, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.15, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",
           "Users.Domain": "[1.0.0, )"
@@ -618,6 +626,7 @@
         "type": "Project",
         "dependencies": {
           "BuildingBlocks": "[1.0.0, )",
+          "BuildingBlocks.Web": "[1.0.0, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.15, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",
           "Vehicles.Domain": "[1.0.0, )"
