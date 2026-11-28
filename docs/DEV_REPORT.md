@@ -209,7 +209,7 @@ dotnet test -c Release --no-build --results-directory TestResults --coverlet --c
 
 ### 3.5 Serviços auxiliares (Vehicle, Rental, User)
 
-Fatia 1 do v0 (`docs/tasks/V0.md`), branch `feat/m2-aux-services`, commits `64352fc`, `e5fb421` e `3eb93e7`.
+Fatia 1 do v0 (`docs/tasks/V0.md`), branch `feat/m2-aux-services`, commits `757d482`, `05fd51f` e `3c67ea3`.
 
 **O que fazem.** São três serviços de leitura sobre dados de referência, cada um com o próprio banco PostgreSQL (ADR 0005): `vehicle_service_db`, `rental_service_db` e `user_service_db`. Atendem às consultas HTTP dos steps 2 e 3, que são iguais nas três estratégias (ADR 0004).
 
@@ -234,7 +234,7 @@ Testes (`tests/AuxiliaryServices.Tests`):
 
 ### 3.6 Infraestrutura (persistência, mensageria, clientes HTTP, Terraform)
 
-#### 3.6.1 Clientes HTTP dos serviços auxiliares (fatia 1, commit `8036576`)
+#### 3.6.1 Clientes HTTP dos serviços auxiliares (fatia 1, commit `4b61024`)
 
 `VehicleClient`, `RentalClient` e `UserClient` (`Fines.Infrastructure/Clients`) implementam as portas do M1 como clientes tipados do `IHttpClientFactory`, registrados por `AddAuxiliaryServiceClients(configuration)`.
 
@@ -819,4 +819,4 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-27 | QA | M2-QA-04: `tests/Datagen.AcceptanceTests` (32 testes: determinismo EQ8, composição por oráculo independente, garantias de geração, integridade dos dados de referência) e etapa "Datagen determinism" no CI (duas vezes com a mesma semente, uma com outra, cinco arquivos de dados). Sete erros introduzidos no gerador foram todos detectados (seção 5.2) | `de654ba` |
 | 2026-11-28 | QA | Hashes da etapa "Datagen determinism" no GitHub Actions (execução `46097008736`) conferidos contra os da WSL local na seção 5.2: os 10 coincidem (duas sementes × cinco arquivos de dados) | `46097008736` |
 | 2026-11-28 | Tech Lead | Achado do QA: a carga de 1 000 multas da v0 não pode ser gerada (duplicatas precisam de ≥ 1 000 posições antes; ADR 0012 item 2). Carga da v0 redefinida: `--seed 20261127 --fines 2000 --no-rental-variant mixed:0.5` (1 800 completas, 40 duplicadas, 60 fora da frota, 100 sem locação divididas entre sem locação vigente e locação sem condutor), a mesma localmente e no CI; tempo limite de drenagem 240 s. A campanha mantém a variante padrão | (docs/v0-load-size) |
-| 2026-11-28 | Senior Dev | v0 fatia 1: serviços Vehicle, Rental e User (bancos próprios, migrations do `dotnet ef` com a restrição do ADR 0014, endpoints de leitura, `/health`, contador `GET /internal/request-counts`) e clientes HTTP do Fine Service (`Fines.Infrastructure/Clients`). Seções 3.5, 3.6.1 e 6.4. Suíte completa no contêiner do SDK com `CI=true`: 689/689, 0 pulados (integração em PostgreSQL real, dados carregados pelo `datagen load`) | `64352fc`, `e5fb421`, `3eb93e7`, `8036576` |
+| 2026-11-28 | Senior Dev | v0 fatia 1: serviços Vehicle, Rental e User (bancos próprios, migrations do `dotnet ef` com a restrição do ADR 0014, endpoints de leitura, `/health`, contador `GET /internal/request-counts`) e clientes HTTP do Fine Service (`Fines.Infrastructure/Clients`). Seções 3.5, 3.6.1 e 6.4. Suíte completa no contêiner do SDK com `CI=true`: 689/689, 0 pulados (integração em PostgreSQL real, dados carregados pelo `datagen load`) | `757d482`, `05fd51f`, `3c67ea3`, `4b61024` |
