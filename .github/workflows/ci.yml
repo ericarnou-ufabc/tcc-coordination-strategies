@@ -45,6 +45,30 @@ jobs:
       - name: Build (TreatWarningsAsErrors)
         run: dotnet build -c Release --no-restore
 
+      - name: Datagen determinism
+        shell: bash -o pipefail {0}
+        run: |
+          set -eu
+          files="vehicles.csv drivers.csv rentals.csv infraction_types.csv fines.jsonl"
+          gen() { dotnet run --project tools/datagen -c Release --no-build -- generate --seed "$1" --fines 10000 --out "$2" > /dev/null; }
+          gen 20261127 "$RUNNER_TEMP/dg-a"
+          gen 20261127 "$RUNNER_TEMP/dg-b"
+          gen 20261128 "$RUNNER_TEMP/dg-c"
+          for d in dg-a dg-b dg-c; do (cd "$RUNNER_TEMP/$d" && sha256sum $files) > "$RUNNER_TEMP/$d.sha"; done
+          {
+            echo "### Datagen determinism (--fines 10000)"
+            echo '```'
+            echo "seed 20261127, run 1:"; cat "$RUNNER_TEMP/dg-a.sha"
+            echo "seed 20261127, run 2:"; cat "$RUNNER_TEMP/dg-b.sha"
+            echo "seed 20261128:";        cat "$RUNNER_TEMP/dg-c.sha"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          # Same seed: byte-identical data files.
+          diff "$RUNNER_TEMP/dg-a.sha" "$RUNNER_TEMP/dg-b.sha"
+          # Different seed: EVERY data file must differ (a file that ignores the seed would pass a whole-set check).
+          paste -d' ' <(cut -d' ' -f1 "$RUNNER_TEMP/dg-a.sha") <(cut -d' ' -f1 "$RUNNER_TEMP/dg-c.sha") <(cut -d' ' -f3 "$RUNNER_TEMP/dg-a.sha") \
+            | awk '$1 == $2 { print "FAIL: " $3 " does not depend on the seed"; bad = 1 } END { exit bad }'
+
       # Coverage (M1-QA-03): coverlet.MTP writes one Cobertura file per test project; ReportGenerator merges them.
       # Thresholds are enforced by "Coverage gate" on the merged report (docs/tasks/M1.md, tools/ci/coverage_gate.py).
       - name: Test (with coverage)
