@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Users.Api;
 using Users.Api.Persistence;
 
 // User Service (M2-SD-01). Own database only (ADR 0005): connection string "UserServiceDb".
@@ -19,5 +20,6 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
 }
 
 app.MapHealthChecks("/health");
+app.MapDriverEndpoints();
 
 await app.RunAsync();

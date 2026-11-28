@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Rentals.Api;
 using Rentals.Api.Persistence;
 
 // Rental Service (M2-SD-01). Own database only (ADR 0005): connection string "RentalServiceDb".
@@ -19,5 +20,6 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
 }
 
 app.MapHealthChecks("/health");
+app.MapRentalEndpoints();
 
 await app.RunAsync();

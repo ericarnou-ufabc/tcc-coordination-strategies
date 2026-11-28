@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Vehicles.Api;
 using Vehicles.Api.Persistence;
 
 // Vehicle Service (M2-SD-01). Own database only (ADR 0005): connection string "VehicleServiceDb".
@@ -19,5 +20,6 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
 }
 
 app.MapHealthChecks("/health");
+app.MapVehicleEndpoints();
 
 await app.RunAsync();

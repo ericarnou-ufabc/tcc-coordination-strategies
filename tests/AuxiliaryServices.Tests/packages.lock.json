@@ -572,9 +572,28 @@
           "xunit.v3.runner.common": "[4.0.3]"
         }
       },
+      "buildingblocks": {
+        "type": "Project",
+        "dependencies": {
+          "FluentValidation": "[12.2.0, )",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.15, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.15, )"
+        }
+      },
+      "datagen": {
+        "type": "Project",
+        "dependencies": {
+          "Fines.Domain": "[1.0.0, )",
+          "Npgsql": "[10.0.4, )"
+        }
+      },
+      "fines.domain": {
+        "type": "Project"
+      },
       "rentals.api": {
         "type": "Project",
         "dependencies": {
+          "BuildingBlocks": "[1.0.0, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.15, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",
           "Rentals.Domain": "[1.0.0, )"
@@ -586,6 +605,7 @@
       "users.api": {
         "type": "Project",
         "dependencies": {
+          "BuildingBlocks": "[1.0.0, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.15, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",
           "Users.Domain": "[1.0.0, )"
@@ -597,6 +617,7 @@
       "vehicles.api": {
         "type": "Project",
         "dependencies": {
+          "BuildingBlocks": "[1.0.0, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.15, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",
           "Vehicles.Domain": "[1.0.0, )"
@@ -604,6 +625,12 @@
       },
       "vehicles.domain": {
         "type": "Project"
+      },
+      "FluentValidation": {
+        "type": "CentralTransitive",
+        "requested": "[12.2.0, )",
+        "resolved": "12.2.0",
+        "contentHash": "DR3lFbdnKucaaj1/8zMNOACMz/64igzox1yVZSFVsLxYB5mxAB+wFP1WZ8fjwrZnbU1KA1DoMzHKYKxUfuZ4wQ=="
       },
       "Microsoft.EntityFrameworkCore": {
         "type": "CentralTransitive",
