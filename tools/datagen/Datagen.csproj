@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Deterministic test-data generator (docs/tasks/M2.md, M2-SD-04). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Datagen</RootNamespace>
+    <AssemblyName>datagen</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Pure domain (no dependencies): reuses Severity so generated types are valid InfractionTypes. -->
+    <ProjectReference Include="..\..\src\FineService\Fines.Domain\Fines.Domain.csproj" />
+  </ItemGroup>
+</Project>
