@@ -8,8 +8,12 @@
     <Project Path="src/FineService/Fines.Domain/Fines.Domain.csproj" />
     <Project Path="src/FineService/Fines.Infrastructure/Fines.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/datagen/Datagen.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
+    <Project Path="tests/Datagen.Tests/Datagen.Tests.csproj" />
     <Project Path="tests/Fines.Application.Tests/Fines.Application.Tests.csproj" />
     <Project Path="tests/Fines.Domain.Tests/Fines.Domain.Tests.csproj" />
   </Folder>
