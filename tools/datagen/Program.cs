@@ -1,1 +1,1 @@
-return Datagen.Cli.Run(args, Console.Out, Console.Error);
+return await Datagen.Cli.RunAsync(args, Console.Out, Console.Error);

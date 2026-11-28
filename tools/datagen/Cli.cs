@@ -18,7 +18,8 @@ public static class Cli
           datagen load --target vehicle|rental|user|fine-reference --connection <cs> --in <dir>
         """;
 
-    public static int Run(string[] args, TextWriter stdout, TextWriter stderr)
+    /// <returns>0 on success, 2 on a usage or parameter error (message on <paramref name="stderr"/>).</returns>
+    public static async Task<int> RunAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(stdout);
@@ -29,28 +30,48 @@ public static class Cli
             switch (args)
             {
                 case ["generate", .. var rest]:
-                    var command = ParseGenerate(rest);
-                    var manifest = Generator.Generate(command.Options, command.OutDir);
+                    var generate = ParseGenerate(rest);
+                    var manifest = Generator.Generate(generate.Options, generate.OutDir);
                     var manifestHash = Convert.ToHexStringLower(
-                        System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(command.OutDir, Generator.ManifestFile))));
+                        System.Security.Cryptography.SHA256.HashData(
+                            await File.ReadAllBytesAsync(Path.Combine(generate.OutDir, Generator.ManifestFile), ct)));
                     foreach (var (file, hash) in manifest.Sha256.Append(new(Generator.ManifestFile, manifestHash)))
                     {
-                        stdout.Write($"{hash}  {file}\n");
+                        await stdout.WriteAsync($"{hash}  {file}\n");
                     }
 
                     return 0;
+
+                case ["load", .. var rest]:
+                    var load = ParseLoad(rest);
+                    var rows = await Loader.LoadAsync(load.Plan, load.ConnectionString, load.InDir, ct);
+                    await stdout.WriteAsync($"{load.Plan.Table}: {rows} rows\n");
+                    return 0;
+
                 default:
-                    stderr.WriteLine(Usage);
+                    await stderr.WriteLineAsync(Usage);
                     return 2;
             }
         }
         catch (Exception exception) when (exception is FormatException or ArgumentException)
         {
-            stderr.WriteLine($"datagen: {exception.Message}");
-            stderr.WriteLine(Usage);
+            await stderr.WriteLineAsync($"datagen: {exception.Message}");
+            await stderr.WriteLineAsync(Usage);
             return 2;
         }
     }
+
+    /// <exception cref="FormatException">Unknown option, missing value, missing required option or unknown target.</exception>
+    public static LoadCommand ParseLoad(IReadOnlyList<string> args)
+    {
+        var values = ParseOptions(args, LoadOptionNames);
+        return new LoadCommand(
+            LoadPlan.For(Required(values, "--target")),
+            Required(values, "--connection"),
+            Required(values, "--in"));
+    }
+
+    private static readonly string[] LoadOptionNames = ["--target", "--connection", "--in"];
 
     /// <exception cref="FormatException">Unknown option, missing value, missing required option or bad format.</exception>
     public static GenerateCommand ParseGenerate(IReadOnlyList<string> args)
@@ -148,3 +169,6 @@ public static class Cli
 
 /// <summary>Parsed <c>datagen generate</c> arguments.</summary>
 public sealed record GenerateCommand(GeneratorOptions Options, string OutDir);
+
+/// <summary>Parsed <c>datagen load</c> arguments.</summary>
+public sealed record LoadCommand(LoadPlan Plan, string ConnectionString, string InDir);

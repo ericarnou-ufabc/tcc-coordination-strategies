@@ -16,9 +16,9 @@ public sealed class CliTests : IDisposable
     private string[] SmallRun => ["--vehicles", "50", "--drivers", "80", "--rentals", "300", "--infraction-types", "5", "--out", _out];
 
     [Fact]
-    public void Generate_writes_files_and_prints_one_sha256_line_per_file()
+    public async Task Generate_writes_files_and_prints_one_sha256_line_per_file()
     {
-        var exit = Run(["generate", "--seed", "11", "--fines", "1200", .. SmallRun]);
+        var exit = await Run(["generate", "--seed", "11", "--fines", "1200", .. SmallRun]);
 
         Assert.Equal(0, exit);
         var lines = _stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -29,9 +29,9 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public void Printed_hashes_equal_the_in_process_generator()
+    public async Task Printed_hashes_equal_the_in_process_generator()
     {
-        Run(["generate", "--seed", "11", "--fines", "1200", .. SmallRun]);
+        await Run(["generate", "--seed", "11", "--fines", "1200", .. SmallRun]);
         var manifest = Generator.Generate(
             new GeneratorOptions(11, 1200) { Vehicles = 50, Drivers = 80, Rentals = 300, InfractionTypes = 5 },
             Path.Combine(_out, "in-process"));
@@ -88,9 +88,9 @@ public sealed class CliTests : IDisposable
     [InlineData("--seed", "1", "--fines", "100", "--out", "x", "--base-date", "2026-01-05")] // offset required
     [InlineData("--seed", "1", "--fines", "100", "--out", "x", "--no-rental-variant", "some")]
     [InlineData("--seed", "1", "--fines", "100", "--out")] // option without value
-    public void Invalid_generate_arguments_exit_with_2_and_a_message(params string[] args)
+    public async Task Invalid_generate_arguments_exit_with_2_and_a_message(params string[] args)
     {
-        var exit = Run(["generate", .. args]);
+        var exit = await Run(["generate", .. args]);
 
         Assert.Equal(2, exit);
         Assert.NotEmpty(_stderr.ToString());
@@ -98,9 +98,9 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public void Inconsistent_parameters_exit_with_2()
+    public async Task Inconsistent_parameters_exit_with_2()
     {
-        var exit = Run(["generate", "--seed", "1", "--fines", "100", "--within-deadline", "0.9", "--out", _out]);
+        var exit = await Run(["generate", "--seed", "1", "--fines", "100", "--within-deadline", "0.9", "--out", _out]);
 
         Assert.Equal(2, exit);
         Assert.Contains("sum to 1", _stderr.ToString(), StringComparison.Ordinal);
@@ -110,11 +110,11 @@ public sealed class CliTests : IDisposable
     [InlineData]
     [InlineData("help")]
     [InlineData("other")]
-    public void Unknown_or_missing_command_prints_usage_and_exits_with_2(params string[] args)
+    public async Task Unknown_or_missing_command_prints_usage_and_exits_with_2(params string[] args)
     {
-        Assert.Equal(2, Run(args));
+        Assert.Equal(2, await Run(args));
         Assert.Contains("datagen generate", _stderr.ToString(), StringComparison.Ordinal);
     }
 
-    private int Run(string[] args) => Cli.Run(args, _stdout, _stderr);
+    private Task<int> Run(string[] args) => Cli.RunAsync(args, _stdout, _stderr, TestContext.Current.CancellationToken);
 }
