@@ -395,6 +395,46 @@ Self-tests novos: 9 violações plantadas (uma delas de A-05 em `src/RentalServi
 
 A violação de A-05 em `src/BuildingBlocks` passaria pelo escopo do M1. Ela reprovou agora, o que mostra que a ampliação do escopo tem efeito.
 
+#### Gerador de dados (M2-QA-04) — `tests/Datagen.AcceptanceTests`, etapa "Datagen determinism" do CI
+
+Execução em processo (`Generator.Generate`) com `--fines 10000` e os demais parâmetros nos valores padrão do M2.md: 10 000 veículos, 40 000 condutores, 200 000 locações, 50 tipos. São 32 testes.
+- **EQ8:** mesma semente → bytes idênticos em cada um dos cinco arquivos de dados; semente diferente → **todos** os cinco mudam; os hashes do manifesto são os dos arquivos gravados; UTF-8 sem BOM e só LF.
+- **Composição, por um oráculo independente:** cada multa é reclassificada a partir dos arquivos brutos, aplicando chave R4, frota, locação ativa R7, condutor e prazo R6. A contagem por classe tem de bater com o manifesto. As cotas padrão dão contagens exatas, e a regra do maior resto fica a menos de 1 da cota.
+- **Garantias de geração:**
+  - duplicata a ≥ 1 000 linhas da original, com ≥ metade grafada de outro jeito;
+  - ≥ 1 h de toda fronteira do R6;
+  - multas sem locação a ≥ 1 h de toda fronteira de locação;
+  - no máximo uma locação ativa por instante.
+- **Dados de referência:**
+  - ids, placas e códigos únicos, com placas gravadas normalizadas;
+  - tipos de infração válidos e chaves estrangeiras existentes;
+  - nenhuma sobreposição de locações (ADR 0014);
+  - toda multa é payload válido de `FineIntakeValidator`, com código existente.
+
+**Sensibilidade a erros do gerador** (2026-11-27, clone limpo na WSL). Um erro por vez, revertido em seguida; linha de base com 0 falhas antes e depois:
+
+| Erro introduzido | Testes que reprovaram |
+|---|---|
+| estado do PRNG misturado com `Environment.TickCount64` (não determinismo) | `EQ8_same_seed_and_parameters_give_identical_bytes` (5 casos) |
+| `infraction_types` ignora a semente | `EQ8_different_seed_changes_every_data_file` |
+| intervalo mínimo de duplicata 900 em vez de 1 000 | `Every_generation_guarantee_holds_for_every_fine` |
+| multa sem locação sem a margem de 1 h | `Every_generation_guarantee_holds_for_every_fine` |
+| `NearDeadline` sem a margem de 1 h | `Every_generation_guarantee_holds_for_every_fine` |
+| duplicatas nunca regrafadas | `At_least_half_of_the_duplicates_are_spelled_differently_from_their_original` |
+| locações consecutivas sobrepostas | os 32 testes (a geração aborta) |
+
+**Hashes SHA-256** (WSL, `de654ba`, `datagen generate --fines 10000`, demais parâmetros padrão). A identidade da carga são estes cinco hashes, não o do manifesto. A execução no GitHub publica os mesmos hashes no resumo do job.
+
+| Arquivo | semente 20261127 (duas execuções) | semente 20261128 |
+|---|---|---|
+| `vehicles.csv` | `d449ca79e08e12368863352fd286b6a69efc0da63ba5b0ba53953c365a17f3c7` | `4aa15561f266fde8803d84dc66b0a2905c3ac82c5e970f85e2ecc3bb11964feb` |
+| `drivers.csv` | `59fe566be065c38d9f0e620b99feb42ec1a98fa9084c2e66389211097337f1e5` | `7e6ef1218f457fa9b92f3e70c36e012d70bb62572ed21760060c37252d9962b7` |
+| `rentals.csv` | `f9e991f4740e77dcf025c72dc8f1ca1681a356063ddd0a69d01fb67526894731` | `43ea9a8ec6051d150cbbe9dbdec2fe4d9dd3480290b7701945ec2c497734de37` |
+| `infraction_types.csv` | `fda95df50f50fb3519ebe0c330c516b6a08bb6062cc2441509b3404ee27d8742` | `9f62b963fc5d3ccfc9cc67a5b6b268edf5cd6f247de74ef89fb18fc5063200cf` |
+| `fines.jsonl` | `88392fed91429ad9770f4963f1afc82b06b459763d3343ee9bb66950c221d05e` | `49691b5cef58efb6463106b068ec903a97c36b4f381f6e5a3e030549d5360f9d` |
+
+Pendente: a verificação sobre o banco Rental **carregado** (nenhuma locação ativa para multas sem locação, nenhuma sobreposição, via Testcontainers) entra junto com o M2-QA-02, quando o esquema real do Rental Service existir.
+
 #### Funcionais de domínio (F-01..F-09) — `tests/Fines.Domain.Tests/Acceptance`, M1-QA-02
 Testes escritos contra a API pública de `docs/tasks/M1.md`, independentes dos testes unitários do Sênior. O oráculo vem do ADR 0010, nunca do código testado: os 24 valores de F-09 foram calculados à mão a partir da tabela R5. Cada cenário verifica também o conjunto de steps executados, que é a grandeza comparada pelo teste de equivalência.
 
@@ -732,3 +772,4 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-28 | Tech Lead | Pedido do autor (via Supervisor): priorizar uma v0 com menos rigor de processo. `docs/tasks/V0.md`: E1/E2/E3 de ponta a ponta no Compose de desenvolvimento (4 PostgreSQL 17.11, LocalStack 2026.10.7, auxiliares, Fine Service), equivalência E1=E2=E3 em 1 000 multas e contagens do ADR 0013; 4 fatias (auxiliares; persistência + E1; mensageria + E2 + E3; equivalência + Compose); regras de validade mantidas; reduções de processo. Datagen mesclado (PR #29, substitui #28; CI 631/631, 0 pulados) | (docs/v0-plan) |
 | 2026-11-28 | Tech Lead | Gate de cobertura estendido (PR #31): `datagen` ≥ 90% de linhas e namespace `Fines.Application.Steps.*` ≥ 90% (QA-010); CI 46096242861 com tudo aprovado (`datagen` 99,24%; Steps 232/232); caso negativo local: linhas de Steps zeradas → reprova (saída 1). Plano da v0 aprovado pelo Supervisor; `V0.md` recebe a regra de fonte única das filas (script do LocalStack removido no M5) e a nota de que a referência dos testes é o CI | (docs/v0-notes) |
 | 2026-11-28 | Tech Lead | Contratos do teste de equivalência (propostos pelo QA) no `V0.md`: correlação por `line_no` com `fineId` no corpo do 202; `step` int e `outcome` texto; `fine_id` em `outbox`/`inbox`; contagem HTTP por contador em memória nos auxiliares (`GET /internal/request-counts`, sem pacote novo, em vez do exportador OpenTelemetry proposto); critério de drenagem com DLQs vazias; V-03 com igualdade exata `finished_at(6) = completed_at` | (docs/v0-equivalence-contracts) |
+| 2026-11-27 | QA | M2-QA-04: `tests/Datagen.AcceptanceTests` (32 testes: determinismo EQ8, composição por oráculo independente, garantias de geração, integridade dos dados de referência) e etapa "Datagen determinism" no CI (duas vezes com a mesma semente, uma com outra, cinco arquivos de dados). Sete erros introduzidos no gerador foram todos detectados (seção 5.2) | `de654ba` |
