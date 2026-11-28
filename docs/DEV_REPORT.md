@@ -337,6 +337,35 @@ Alvo ausente (projeto ou pasta renomeada ou removida) conta como violação. Ass
 
 Cada teste de A-01 a A-05 escrito pelo QA reprovou em pelo menos uma violação deliberada, e nenhuma violação reprovou um teste de outra regra. O teste do M0 (`ProjectReferenceTests`) não foi reexercitado aqui; sua verificação negativa está registrada pelo Tech Lead na seção 1.
 
+#### Arquitetura no M2 (M2-QA-01, parte genérica) — `tests/Architecture.Tests`
+
+Estas regras valem para todo o `src/**`. Por isso os serviços auxiliares do M2 ficam cobertos assim que existirem, sem mudança no teste. As verificações por serviço (equivalentes de A-01/A-02 e "um banco por serviço") vêm num segundo PR, depois do M2-SD-01.
+
+| Id | Teste | O que reprova |
+|---|---|---|
+| A-05 (escopo ampliado) | `A05_fine_service_does_not_read_process_clock`, `A05_fine_service_sql_uses_only_clock_timestamp`, `A05_column_default_sql_is_only_clock_timestamp` | as mesmas regras do M1, agora em todo o `src/**` e não só em `src/FineService` |
+| D8 | `D8_no_test_double_types_in_production_code` | declaração de `class`, `record`, `struct` ou `interface` com nome `Fake*`, `Stub*`, `Mock*` ou `InMemory*`, ou `namespace` terminado em `.Testing`, em `src/**`. É mais restrito que "não registrado na DI": um dublê declarado em produção fica a uma linha da composição |
+| D8 | `D8_no_test_double_in_composition_or_configuration` | referência a esses nomes, `UseInMemoryDatabase` ou `.Testing.` em código de produção ou em `appsettings*.json` |
+| D8 | `D8_no_test_or_mocking_package_in_production_projects` | pacote de teste, mock ou banco em memória (`xunit*`, `Moq`, `NSubstitute*`, `FakeItEasy*`, `Testcontainers*`, `Microsoft.EntityFrameworkCore.InMemory`, `Microsoft.AspNetCore.Mvc.Testing` etc.) no fecho de qualquer projeto de `src/**`, inclusive via `Directory.Build.*` |
+
+Self-tests novos: 9 violações plantadas (uma delas de A-05 em `src/RentalService`) e 2 construções permitidas (nome de dublê em comentário; `Stubborn`/`MemoryBudget`, que não são dublês).
+
+**Reprovação por violação deliberada.**
+- Data: 2026-11-27. Base: clone limpo de `52552b2` na WSL, com os 12 testes de `ArchitectureTests`.
+- Procedimento: uma violação por vez, revertida em seguida.
+
+| Violação introduzida | Testes reprovados | Totais |
+|---|---|---|
+| nenhuma (linha de base) | — | 12, 0 falhas |
+| `internal sealed class FakeVehicleClient` em `Fines.Infrastructure` | `D8_no_test_double_types_in_production_code`, `D8_no_test_double_in_composition_or_configuration` | 12, 2 falhas |
+| `UseInMemoryDatabase(...)` em `Fines.Api` | `D8_no_test_double_in_composition_or_configuration` | 12, 1 falha |
+| `appsettings.json` com `"StubVehicleClient"` | `D8_no_test_double_in_composition_or_configuration` | 12, 1 falha |
+| `Fines.Infrastructure.csproj` com `PackageReference` `Moq` | `D8_no_test_or_mocking_package_in_production_projects` | 12, 1 falha |
+| `DateTime.UtcNow` em `src/BuildingBlocks` (fora de `src/FineService`) | `A05_fine_service_does_not_read_process_clock` | 12, 1 falha |
+| nenhuma, após reverter | — | 12, 0 falhas |
+
+A violação de A-05 em `src/BuildingBlocks` passaria pelo escopo do M1. Ela reprovou agora, o que mostra que a ampliação do escopo tem efeito.
+
 #### Funcionais de domínio (F-01..F-09) — `tests/Fines.Domain.Tests/Acceptance`, M1-QA-02
 Testes escritos contra a API pública de `docs/tasks/M1.md`, independentes dos testes unitários do Sênior. O oráculo vem do ADR 0010, nunca do código testado: os 24 valores de F-09 foram calculados à mão a partir da tabela R5. Cada cenário verifica também o conjunto de steps executados, que é a grandeza comparada pelo teste de equivalência.
 
@@ -390,6 +419,7 @@ Total: 109 testes de aceitação em `187350c`.
 | 2026-11-27 | `test/m1-acceptance` / `4a3599b` (pré-rebase; hoje `6b748ae`) | WSL, clone limpo | passos do `ci.yml` | 259 | 258 | 0 | 1 ignorado de propósito: regressão de QA-004, ainda aberto naquela base |
 | 2026-11-27 | `test/m1-acceptance` / `4fd290c` (pré-rebase; hoje `d307379`) | WSL, clone limpo | passos do `ci.yml` | 265 | 263 | 1 | falha no **próprio teste**: o escape `\u` se perdeu na edição e gerou o caso ASCII válido `"DETR0131"`; os casos de placa equivalentes passavam por motivo errado. Corrigido em `d71772c` |
 | 2026-11-27 | `test/m1-acceptance` / `187350c` | WSL, clone limpo | passos do `ci.yml` | 352 | 352 | 0 | 109 de aceitação; regressão de QA-004 reativada e verde |
+| 2026-11-27 | `test/m2-architecture` / `52552b2` (sobre `bafef94`) | WSL, clone limpo | passos do `ci.yml` | 515 | 515 | 0 | parte genérica do M2-QA-01 (D8; A-05 em `src/**`); cobertura inalterada: 98,9% de linhas, 100% de ramos |
 
 ### 5.4 Cobertura (M1-QA-03)
 **Ferramentas** (aceitas pelo Tech Lead em 2026-11-27):
@@ -644,3 +674,4 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-27 | Tech Lead | ADR 0015 e T-03 aceitos pelo Supervisor. Critério do M5 acrescentado ao ADR 0015: a V-01 do runner reprova a execução se, após a drenagem, alguma multa recebida não tiver `processing_history` do step 1 ou alguma DLQ tiver mensagem (o tratamento do defeito difere entre E1 e E2/E3, o que só é aceitável porque não ocorre em execução medida) | (PR #24) |
 | 2026-11-28 | Tech Lead | Erro de processo: ao mesclar o meu PR do critério da V-01, usei o número 24 supondo que seria o dele; o PR recebeu o número 25, e o comando mesclou o PR #24 do QA (QA.md §5, QA-009) sem revisão prévia do Tech Lead. Revisão feita depois do merge: diff igual à redação aprovada pelo autor, 2 arquivos, CI verde (run da cabeça `d92bb94`); nenhuma reversão necessária. A partir de agora o Tech Lead mescla pelo nome da branch, não por número presumido | `416d4b3` |
 | 2026-11-28 | Tech Lead | Correção de rastreabilidade (apontada pelo Supervisor): a linha de 2026-11-27 "ADR 0015 e T-03 aceitos pelo Supervisor. Critério do M5..." cita "(PR #24)"; o critério está no **PR #25** (merge `bafef94`). Auditoria das demais referências "(PR #N)" do Tech Lead na §10 contra os títulos dos PRs no GitHub: nenhuma outra divergência | `bafef94` |
+| 2026-11-27 | QA | M2-QA-01, parte genérica: regras D8 (sem dublês de teste em produção: tipos, composição e configuração, pacotes) e A-05 ampliado para `src/**`. Cada regra nova reprovou na sua violação deliberada (seção 5.2). Replay limpo na WSL: 515/515. A partir daqui o QA trabalha num clone fora do OneDrive (`C:\Users\dudxs\dev\mm-qa`), por causa da T-07 | `52552b2` |
