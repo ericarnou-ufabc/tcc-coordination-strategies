@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Coverage gate over the merged Cobertura report (M1 acceptance, docs/tasks/M1.md).
+"""Coverage gate over the merged Cobertura report (docs/tasks/M1.md, M2.md, V0.md).
 
 coverlet.MTP thresholds apply per test project, and a project such as Architecture.Tests loads every
 assembly but executes little of it, so the gate must read the report merged by ReportGenerator.
@@ -13,7 +13,24 @@ THRESHOLDS = {
     "Fines.Domain": (0.90, 1.00),
     "Fines.Application": (0.90, 1.00),
     "BuildingBlocks": (0.90, 0.00),
+    "datagen": (0.90, 0.00),
 }
+
+# (package, class-name prefix) -> minimum line rate over the classes under that namespace (QA-010).
+NAMESPACE_THRESHOLDS = {
+    ("Fines.Application", "Fines.Application.Steps."): 0.90,
+}
+
+
+def line_rate_under(package: ET.Element, prefix: str) -> tuple[int, int]:
+    covered = valid = 0
+    for cls in package.iter("class"):
+        if not (cls.get("name") or "").startswith(prefix):
+            continue
+        for line in cls.iter("line"):
+            valid += 1
+            covered += int(line.get("hits", "0")) > 0
+    return covered, valid
 
 
 def main(path: str) -> int:
@@ -35,6 +52,19 @@ def main(path: str) -> int:
         failed |= not ok
         print(f"{'PASS' if ok else 'FAIL'} {name}: lines {line:.2%} (min {min_line:.0%}), "
               f"branches {branch:.2%} (min {min_branch:.0%})")
+
+    for (name, prefix), min_line in NAMESPACE_THRESHOLDS.items():
+        package = packages.get(name)
+        covered, valid = line_rate_under(package, prefix) if package is not None else (0, 0)
+        if valid == 0:
+            print(f"FAIL {prefix}*: no classes found in the report")
+            failed = True
+            continue
+        rate = covered / valid
+        ok = rate >= min_line
+        failed |= not ok
+        print(f"{'PASS' if ok else 'FAIL'} {prefix}*: lines {rate:.2%} ({covered}/{valid}, min {min_line:.0%})")
+
     for name in sorted(set(packages) - set(THRESHOLDS)):
         print(f"INFO {name}: lines {float(packages[name].get('line-rate')):.2%} (not gated)")
     return 1 if failed else 0

@@ -52,7 +52,7 @@ jobs:
           dotnet test -c Release --no-build
           --results-directory TestResults
           --coverlet --coverlet-output-format cobertura
-          --coverlet-include "[Fines.*]*" --coverlet-include "[BuildingBlocks]*"
+          --coverlet-include "[Fines.*]*" --coverlet-include "[BuildingBlocks]*" --coverlet-include "[datagen]*"
           --coverlet-exclude "[*.Tests]*"
 
       - name: Coverage report
