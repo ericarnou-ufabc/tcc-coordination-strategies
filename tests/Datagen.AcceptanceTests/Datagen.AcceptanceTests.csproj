@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    M2-QA-04 (QA-owned): determinism and composition of tools/datagen (EQ8).
+    Oracle: classifies every generated fine from the raw files with the ADR 0010/0014 rules and the
+    domain value objects, independently of the generator's own labels.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\tools\datagen\Datagen.csproj" />
+    <ProjectReference Include="..\..\src\FineService\Fines.Application\Fines.Application.csproj" />
+  </ItemGroup>
+
+</Project>
