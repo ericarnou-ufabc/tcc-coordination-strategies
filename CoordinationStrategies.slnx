@@ -8,11 +8,24 @@
     <Project Path="src/FineService/Fines.Domain/Fines.Domain.csproj" />
     <Project Path="src/FineService/Fines.Infrastructure/Fines.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/VehicleService/">
+    <Project Path="src/VehicleService/Vehicles.Api/Vehicles.Api.csproj" />
+    <Project Path="src/VehicleService/Vehicles.Domain/Vehicles.Domain.csproj" />
+  </Folder>
+  <Folder Name="/src/RentalService/">
+    <Project Path="src/RentalService/Rentals.Api/Rentals.Api.csproj" />
+    <Project Path="src/RentalService/Rentals.Domain/Rentals.Domain.csproj" />
+  </Folder>
+  <Folder Name="/src/UserService/">
+    <Project Path="src/UserService/Users.Api/Users.Api.csproj" />
+    <Project Path="src/UserService/Users.Domain/Users.Domain.csproj" />
+  </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/datagen/Datagen.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
+    <Project Path="tests/AuxiliaryServices.Tests/AuxiliaryServices.Tests.csproj" />
     <Project Path="tests/Datagen.AcceptanceTests/Datagen.AcceptanceTests.csproj" />
     <Project Path="tests/Datagen.Tests/Datagen.Tests.csproj" />
     <Project Path="tests/Fines.Application.Tests/Fines.Application.Tests.csproj" />
