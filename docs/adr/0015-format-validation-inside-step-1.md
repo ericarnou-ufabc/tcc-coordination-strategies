@@ -27,6 +27,7 @@ Two constraints remain:
   (b) An invalid fine through E1 → no `processing_history` row and no parsed column, `completed_at` NULL, error logged.
   (c) The out-of-order duplicate test of ADR 0013 §2 still passes.
 - **M4 acceptance criterion (added):** in E2/E3, an invalid fine's message ends in the DLQ after 3 receives, without effects.
+- **M5 acceptance criterion (added, Supervisor review of this ADR):** the defect path is handled differently per strategy (E1 logs it and moves on; E2/E3 retry until the DLQ, with a 30 s visibility timeout). That is acceptable only because the path never occurs in a measured run. So the runner's V-01 check **fails the execution** if, after draining, (a) any fine received in the run has no `processing_history` row for step 1, or (b) any DLQ holds at least one message. The check is implemented in `tools/runner` and documented in `docs/results-schema.md`. QA.md is the author's specification and is not edited by the Tech Lead; this ADR is the binding rule.
 - **F-07** is now verified in two places: `FineIntakeValidator` cases (M1, unchanged) and the M3/M4 pipeline tests above.
 
 ## Alternatives
