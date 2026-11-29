@@ -601,7 +601,8 @@
           "Fines.Application": "[1.0.0, )",
           "Fines.Domain": "[1.0.0, )",
           "Microsoft.Extensions.Configuration.Abstractions": "[10.0.15, )",
-          "Microsoft.Extensions.Http": "[10.0.15, )"
+          "Microsoft.Extensions.Http": "[10.0.15, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
         }
       },
       "rentals.api": {
