@@ -6,8 +6,9 @@ using Users.Api.Persistence;
 // User Service (M2-SD-01). Own database only (ADR 0005): connection string "UserServiceDb".
 var builder = WebApplication.CreateBuilder(args);
 
-var connectionString = builder.Configuration.GetConnectionString("UserServiceDb")
-    ?? throw new InvalidOperationException("Missing connection string 'UserServiceDb' (ConnectionStrings__UserServiceDb).");
+var connectionString = builder.Configuration.GetConnectionString("UserServiceDb") is { Length: > 0 } configured
+    ? configured
+    : throw new InvalidOperationException("Missing connection string 'UserServiceDb' (ConnectionStrings__UserServiceDb).");
 builder.Services.AddDbContext<UserDbContext>(options => options.UseNpgsql(connectionString));
 builder.Services.AddRequestCounting();
 builder.Services.AddHealthChecks().AddDbContextCheck<UserDbContext>();
