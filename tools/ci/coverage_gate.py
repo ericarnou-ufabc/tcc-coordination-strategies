@@ -14,6 +14,14 @@ THRESHOLDS = {
     "Fines.Application": (0.90, 1.00),
     "BuildingBlocks": (0.90, 0.00),
     "datagen": (0.90, 0.00),
+    "BuildingBlocks.Web": (0.90, 0.00),
+    "Fines.Infrastructure": (0.90, 0.00),
+    "Vehicles.Api": (0.90, 0.00),
+    "Rentals.Api": (0.90, 0.00),
+    "Users.Api": (0.90, 0.00),
+    # Vehicles.Domain, Rentals.Domain, Users.Domain: data-only classes with no logic; queries project
+    # straight to DTOs and data is bulk-loaded with COPY, so they are never instantiated (0% is expected).
+    # Fines.Api: gated once /intake and the composition root land (v0 slice 2).
 }
 
 # (package, class-name prefix) -> minimum line rate over the classes under that namespace (QA-010).
