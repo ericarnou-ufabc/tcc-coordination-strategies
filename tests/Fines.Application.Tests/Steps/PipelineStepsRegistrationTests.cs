@@ -52,7 +52,6 @@ public sealed class PipelineStepsRegistrationTests
         Assert.Equal(
             ["Registered", "Identified", "Identified", "Classified", "WithinDeadline", "DriverNomination"],
             results.Select(result => result.Outcome));
-        Assert.Equal([FineId], _fines.Completed);
         Assert.Equal(6, _uow.Commits);
     }
 

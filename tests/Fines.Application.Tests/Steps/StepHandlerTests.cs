@@ -226,26 +226,24 @@ public sealed class StepHandlerTests
 
     [Theory]
     [MemberData(nameof(RoutingCases))]
-    public async Task Routing_decides_from_recorded_state_and_marks_fine_completed(string state, string expected)
+    public async Task Routing_decides_from_recorded_state_and_commits_without_writing_completion(string state, string expected)
     {
         StoreFine(() => Fixture.InState(state));
 
         var result = await new RoutingCommandHandler(_fines, _uow).HandleAsync(new RoutingCommand(FineId), Ct);
 
         Assert.Equal(new StepResult(PipelineStep.Routing, expected), result);
-        Assert.Equal([FineId], _fines.Completed);
         Assert.Equal(1, _uow.Commits);
     }
 
     [Fact]
-    public async Task Routing_before_decision_point_is_a_defect_and_does_not_complete()
+    public async Task Routing_before_decision_point_is_a_defect_and_commits_nothing()
     {
         StoreFine(Fixture.Registered);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             new RoutingCommandHandler(_fines, _uow).HandleAsync(new RoutingCommand(FineId), Ct));
 
-        Assert.Empty(_fines.Completed);
         Assert.Equal(0, _uow.Commits);
     }
 

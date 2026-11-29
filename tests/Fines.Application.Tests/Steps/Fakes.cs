@@ -16,8 +16,6 @@ internal sealed class InMemoryFineRepository : IFineRepository, IFineIntakeReade
 
     public List<(Guid FineId, InfractionNotice Notice)> DuplicateLookups { get; } = [];
 
-    public List<Guid> Completed { get; } = [];
-
     public Task<Fine> GetAsync(Guid fineId, CancellationToken ct) =>
         Fines.TryGetValue(fineId, out var fine)
             ? Task.FromResult(fine)
@@ -27,12 +25,6 @@ internal sealed class InMemoryFineRepository : IFineRepository, IFineIntakeReade
     {
         DuplicateLookups.Add((fineId, notice));
         return Task.FromResult(HaveEarlierDuplicate.Contains(fineId));
-    }
-
-    public Task MarkCompletedAsync(Guid fineId, CancellationToken ct)
-    {
-        Completed.Add(fineId);
-        return Task.CompletedTask;
     }
 
     public void Register(Fine fine) => Fines.Add(fine.Id, fine);
