@@ -119,6 +119,38 @@ public sealed class Fine
         return new Fine(id, notice, plate, infractionCode, occurredAt, location, notifiedAt, deliveredAt);
     }
 
+    /// <summary>Persistence only: the complete state, see <see cref="FineSnapshot"/>.</summary>
+    public FineSnapshot ToSnapshot() => new(
+        Id, Notice, Plate, InfractionCode, OccurredAt, Location, NotifiedAt, DeliveredAt,
+        VehicleId, RentalId, DriverId, Severity, Points, Amount,
+        CaptureOutcome, VehicleIdentificationOutcome, DriverIdentificationOutcome, ClassificationOutcome, DeadlineCheckOutcome, RoutingDecision);
+
+    /// <summary>
+    /// Persistence only: rebuilds a fine saved with <see cref="ToSnapshot"/>, keeping every recorded
+    /// outcome. The step-order invariants (R11) apply to the restored fine as to the original.
+    /// </summary>
+    public static Fine Restore(FineSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return new Fine(
+            snapshot.Id, snapshot.Notice, snapshot.Plate, snapshot.InfractionCode, snapshot.OccurredAt,
+            snapshot.Location, snapshot.NotifiedAt, snapshot.DeliveredAt)
+        {
+            VehicleId = snapshot.VehicleId,
+            RentalId = snapshot.RentalId,
+            DriverId = snapshot.DriverId,
+            Severity = snapshot.Severity,
+            Points = snapshot.Points,
+            Amount = snapshot.Amount,
+            CaptureOutcome = snapshot.CaptureOutcome,
+            VehicleIdentificationOutcome = snapshot.VehicleIdentificationOutcome,
+            DriverIdentificationOutcome = snapshot.DriverIdentificationOutcome,
+            ClassificationOutcome = snapshot.ClassificationOutcome,
+            DeadlineCheckOutcome = snapshot.DeadlineCheckOutcome,
+            RoutingDecision = snapshot.RoutingDecision,
+        };
+    }
+
     /// <summary>Step 1 (R4): duplicate iff an earlier fine (by received_at, id) has the same notice.</summary>
     public CaptureResult Capture(bool earlierFineWithSameNoticeExists)
     {
