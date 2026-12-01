@@ -202,7 +202,43 @@ dotnet test -c Release --no-build --results-directory TestResults --coverlet --c
 | `Fines.Api` | 0% (as 4 linhas de `Program.cs`, fora do escopo do M1) | — |
 
 ### 3.3 Coordenadores E1/E2/E3
-*(pendente — M3/M4)*
+
+#### 3.3.1 Partes comuns e E1 (fatia 2 do v0, commit `adf7d68`)
+
+**`StepExecutor`** (`Fines.Infrastructure/Coordination`) executa um step de uma multa. É o mesmo componente em E1, E2 e E3, e é o único que escreve em `processing_history` e em `fine.completed_at`. Cada execução usa uma transação e um escopo de DI próprios:
+1. Insere a linha do histórico com `started_at = clock_timestamp()` e `ON CONFLICT (fine_id, step) DO NOTHING`. Se o step já terminou, devolve o resultado gravado e não roda mais nada. Essa é a idempotência da E1 (EQ4), e em E2/E3 serve de proteção extra contra reentrega.
+2. Monta o comando do step e o envia pelo despachante, que passa pelo decorator de validação, pelo handler e pela unit of work. O comando do Step 1 traz o payload bruto, lido do banco dentro da janela medida.
+3. Grava `outcome` (nome do membro do enum) e `finished_at = clock_timestamp()`. No Step 6, um único comando SQL (uma CTE) fecha o histórico e grava `fine.completed_at` com o mesmo valor de `clock_timestamp()`, de modo que `completed_at = finished_at(6)` exatamente (ADR 0013 §1). O `MarkCompletedAsync` saiu da porta, e o handler de Routing só decide o encaminhamento.
+
+Qualquer exceção desfaz a transação: um step que falha não deixa linha de histórico nem colunas preenchidas (ADR 0015 §4).
+
+**`OrchestrationState.RecordAsync`** é o único caminho de código que escreve em `orchestration_state`, com um *upsert* de último step, último desfecho e próximo step. A E1 o usa depois de cada step, numa transação própria. Na fatia 3, a E2 vai usá-lo dentro da transação do consumidor de respostas. A E3 não tem estado central.
+
+**E1 — `SyncOrchestrator`:**
+- `StartAsync` só escreve o id da multa num `Channel<Guid>` limitado. O limite padrão é 100 000 (`Pipeline:ChannelCapacity`), grande o bastante para nunca bloquear o `/intake` nas cargas previstas; assim a E1 não ganha uma contrapressão que E2/E3 não têm.
+- N workers (`Pipeline:Concurrency`, o mesmo N das filas de E2/E3, EQ2) executam cada multa: `StepExecutor`, depois `StepTransition.Next` (a única tabela de transição) e depois `OrchestrationState`, até o fim.
+- Uma multa com defeito é registrada em nível Error e o worker segue para a próxima (ADR 0015 §4). Não há log por mensagem em nível Information.
+
+**Composição.** `STRATEGY` só é lido em `Fines.Api/Composition/CoordinationComposition` (A-03). Todo o resto (persistência, os seis steps, os clientes HTTP, o `StepExecutor`) é registrado da mesma forma nas três estratégias. `E2`/`E3` falham na inicialização até a fatia 3. O serviço não sobe sem `STRATEGY` válido, `Pipeline:Concurrency` > 0 e as strings de conexão; uma string vazia conta como ausente, defeito que o teste de composição encontrou.
+
+**`POST /intake`** (ADR 0015 §1):
+- corpo que não é objeto JSON → 400, sem gravar nada;
+- caso contrário, um insert com `received_at = clock_timestamp()`, o payload bruto (`jsonb`) e a chave de duplicidade normalizada ou NULL; em seguida `StartAsync` e a resposta 202 `{ "fineId" }` (contrato 1 do V0.md).
+
+**Teste de arquitetura do ADR 0012, item 3.** Fora de `StepTransition.cs`, nenhum arquivo em `src/` pode citar `PipelineStep` junto com um membro de enum de desfecho ou com o nome de um desfecho entre aspas. Há um caso de violação plantada e uma verificação de que a regra falha quando a tabela não existe. Os arquivos são novos no `Architecture.Tests` (`Rules/SingleTransitionTableRules.cs`, `SingleTransitionTableTests.cs`); nenhum arquivo do QA foi alterado.
+
+Testes de integração (`tests/Fines.IntegrationTests`, novo): PostgreSQL real (`postgres:17.11`), os três serviços auxiliares e dois hosts do Fine Service com `STRATEGY=E1`, todos em processo, com dados do `datagen` (semente 11, 1 100 multas, variante `mixed:0.5`).
+- **Carga inteira pelo `/intake`:**
+  - cada multa segue o caminho da sua classe, step a step;
+  - a V-03 vale para todas, sem NULLs, com `completed_at = finished_at(6)`;
+  - o `orchestration_state` termina em `last_step = 6`, `next_step IS NULL`;
+  - as chamadas HTTP por rota batem com os caminhos (ADR 0013 §3).
+- **No nível do step:**
+  - o histórico grava o step como inteiro e o desfecho como nome;
+  - reexecutar um step concluído não muda nada;
+  - a duplicata processada antes do original, com grafia diferente, continua sendo `Duplicate`;
+  - um payload inválido não produz efeitos, e na E1 isso é registrado em nível Error;
+  - o `/intake` responde 400 ou 202 conforme o contrato.
 
 ### 3.4 Outbox/Inbox
 *(pendente — M4)*
@@ -250,7 +286,26 @@ Testes:
 - **Sem Docker**, com um handler de rede roteirizado: mapeamento de status, caminhos e query strings das requisições, timeout e configuração.
 - **Política de retry isolada.**
 
-Requisito registrado para o M3 (Tech Lead, revisão da M1-SD-03): o EF Core precisa reidratar `Fine` com todos os desfechos gravados, e o Step 6 em E3 depende disso. A persistência deve usar um construtor ou mapeamento de campos que não passe pela validação de `Fine.Receive` mas preserve o estado exato, e a ida e volta deve ser coberta por teste de integração.
+Requisito registrado para o M3 (Tech Lead, revisão da M1-SD-03): o EF Core precisa reidratar `Fine` com todos os desfechos gravados, e o Step 6 em E3 depende disso. A persistência deve usar um construtor ou mapeamento de campos que não passe pela validação de `Fine.Receive` mas preserve o estado exato, e a ida e volta deve ser coberta por teste de integração. **Atendido na fatia 2 (seção 3.6.2).**
+
+#### 3.6.2 Persistência do Fine Service (fatia 2, commits `ed859e2` e `3517bb8`)
+
+`fine_service_db` é gerenciado pelo `FinesDbContext`, com a migration `InitialCreate` gerada pelo `dotnet ef`.
+
+| Tabela | Colunas principais | Observação |
+|---|---|---|
+| `fine` | `id`; `received_at` (padrão `clock_timestamp()`); `raw_payload jsonb`; `issuing_authority`/`notice_number` (chave normalizada ou NULL); colunas extraídas do payload; desfechos por nome de enum; `completed_at` | Índice `(issuing_authority, notice_number, received_at, id)` para a R4. As colunas extraídas aceitam NULL, porque a linha nasce no `/intake` antes da validação |
+| `infraction_type` | `code`, `description`, `severity` (nome), `multiplier` | Carregada por `datagen load --target fine-reference` |
+| `processing_history` | PK `(fine_id, step)`; `step int`; `outcome` (nome); `started_at`; `finished_at` | A PK é o `UNIQUE(fine_id, step)`, que serve de chave de idempotência (EQ4) |
+| `orchestration_state` | `fine_id` (PK), `last_step`, `last_outcome`, `next_step` | E1 (e E2 na fatia 3) |
+
+- **Reidratação exata.** O domínio ganhou `FineSnapshot`, com `fine.ToSnapshot()` e `Fine.Restore(snapshot)`. É uma adição de API pública que não quebra nada. `Restore` reconstrói a multa com todos os desfechos sem passar pelo `Receive`, e as invariantes de ordem continuam valendo para a multa restaurada. O `FineRepository` converte entre a linha e o snapshot, e a `UnitOfWork` aplica o estado das multas carregadas ou registradas antes do `SaveChanges`.
+- **Instantes.** São gravados em UTC (o Npgsql exige isso para `timestamptz`). A comparação de `DateTimeOffset` é por instante, então a ida e volta preserva a igualdade.
+- **A chave de duplicidade só é escrita pelo `/intake`**, normalizada por `InfractionNotice.TryCreate` ou NULL (ADR 0015 §2). O `Register` do Step 1 nunca a escreve (ADR 0013 §2), o que é testado com uma chave NULL que continua NULL depois do Step 1.
+- **R4 em SQL.** `EXISTS` sobre a mesma chave, com comparação de linha `(received_at, id) < (me.received_at, me.id)`. Uma chave NULL nunca é "a multa anterior".
+- **Leitura do payload para o Step 1** com `JsonDefaults.Options`. Um campo com tipo JSON errado lança `JsonException`, um defeito tratado como falha de validação (sem efeitos).
+
+Testes: `tests/Fines.IntegrationTests/PersistenceTests.cs` (14 testes, em PostgreSQL real).
 
 ### 3.7 Gerador de dados (`tools/datagen`, M2-SD-04)
 
@@ -638,6 +693,7 @@ Acréscimos do M2 (branch `feat/m2-datagen`; versões aprovadas pelo Tech Lead e
 | `Microsoft.Extensions.Http`, `Microsoft.Extensions.Configuration.Abstractions` | 10.0.15 | MIT | `Directory.Packages.props` (clientes do Fine Service) |
 | `Microsoft.AspNetCore.Mvc.Testing` | 10.0.15 | MIT | `Directory.Packages.props` (só testes) |
 | `dotnet-ef` | 10.0.15 | MIT | `.config/dotnet-tools.json` (ferramenta local; gera as migrations) |
+| `Microsoft.Extensions.Hosting.Abstractions` | 10.0.15 | MIT | `Directory.Packages.props` (fatia 2: `BackgroundService` dos workers da E1) |
 
 Imagem do LocalStack e providers do Terraform: a registrar no M5.
 
@@ -821,3 +877,4 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-11-28 | Tech Lead | Achado do QA: a carga de 1 000 multas da v0 não pode ser gerada (duplicatas precisam de ≥ 1 000 posições antes; ADR 0012 item 2). Carga da v0 redefinida: `--seed 20261127 --fines 2000 --no-rental-variant mixed:0.5` (1 800 completas, 40 duplicadas, 60 fora da frota, 100 sem locação divididas entre sem locação vigente e locação sem condutor), a mesma localmente e no CI; tempo limite de drenagem 240 s. A campanha mantém a variante padrão | (docs/v0-load-size) |
 | 2026-11-28 | Senior Dev | v0 fatia 1: serviços Vehicle, Rental e User (bancos próprios, migrations do `dotnet ef` com a restrição do ADR 0014, endpoints de leitura, `/health`, contador `GET /internal/request-counts`) e clientes HTTP do Fine Service (`Fines.Infrastructure/Clients`). Seções 3.5, 3.6.1 e 6.4. Após o rebase sobre `7bbad7b`: clone limpo na WSL com locks atualizados, `format` saída 0, build 0 erros; suíte completa no contêiner do SDK com `CI=true`: 721/721, 0 pulados (integração em PostgreSQL real, dados carregados pelo `datagen load`) | `757d482`, `05fd51f`, `3c67ea3`, `4b61024` |
 | 2026-11-28 | Tech Lead | Fatia 1 da v0 (PR #38, `fdf24ac`) revisada e mesclada: auxiliares com banco próprio, R7 em SQL com `ORDER BY start_at DESC, id`, constraint do ADR 0014 na migration, contador de requisições sem lock, clientes com timeout de 5 s; CI 721/721, 0 pulados. Cobertura (PR #39): inclusões do coverlet para as assemblies novas; gate ≥ 90% de linhas para `Vehicles.Api` (96,30%), `Rentals.Api` (96,60%), `Users.Api` (95,51%), `BuildingBlocks.Web` e `Fines.Infrastructure` (100%); domínios dos auxiliares fora do gate (classes só de dados, nunca instanciadas: 0%) | (ci/coverage-aux-services) |
+| 2026-12-01 | Senior Dev | v0 fatia 2: persistência do Fine Service (`FinesDbContext`, migration do `dotnet ef`, `FineSnapshot`/`Restore`), `StepExecutor` com `completed_at = finished_at(6)` num único comando, `MarkCompletedAsync` removido da porta, `OrchestrationState`, E1 (`SyncOrchestrator`), `/intake` conforme o ADR 0015 e os contratos do V0.md, composição por `STRATEGY`, teste de arquitetura do ADR 0012 item 3. Seções 3.3.1, 3.6.2 e 6.4. Suíte completa no contêiner do SDK com `CI=true`, em `adf7d68`: 775/775, 0 pulados. A medição de cobertura local foi interrompida por falta de memória do sistema; os números vêm do CI do PR | `9e5601a`, `ed859e2`, `3517bb8`, `adf7d68` |
