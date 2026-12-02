@@ -135,6 +135,29 @@ namespace Fines.Infrastructure.Persistence.Migrations
                     b.ToTable("fine", (string)null);
                 });
 
+            modelBuilder.Entity("Fines.Infrastructure.Persistence.InboxRow", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<Guid>("FineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("fine_id");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at")
+                        .HasDefaultValueSql("clock_timestamp()");
+
+                    b.HasKey("MessageId");
+
+                    b.HasIndex("FineId");
+
+                    b.ToTable("inbox", (string)null);
+                });
+
             modelBuilder.Entity("Fines.Infrastructure.Persistence.InfractionTypeRow", b =>
                 {
                     b.Property<string>("Code")
@@ -183,6 +206,46 @@ namespace Fines.Infrastructure.Persistence.Migrations
                     b.HasKey("FineId");
 
                     b.ToTable("orchestration_state", (string)null);
+                });
+
+            modelBuilder.Entity("Fines.Infrastructure.Persistence.OutboxRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("clock_timestamp()");
+
+                    b.Property<string>("DetailType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("detail_type");
+
+                    b.Property<Guid>("FineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("fine_id");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasFilter("published_at IS NULL");
+
+                    b.HasIndex("FineId");
+
+                    b.ToTable("outbox", (string)null);
                 });
 
             modelBuilder.Entity("Fines.Infrastructure.Persistence.ProcessingHistoryRow", b =>

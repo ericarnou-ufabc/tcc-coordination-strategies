@@ -14,6 +14,10 @@ public sealed class FinesDbContext(DbContextOptions<FinesDbContext> options) : D
 
     public DbSet<OrchestrationStateRow> OrchestrationState => Set<OrchestrationStateRow>();
 
+    public DbSet<OutboxRow> Outbox => Set<OutboxRow>();
+
+    public DbSet<InboxRow> Inbox => Set<InboxRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var fine = modelBuilder.Entity<FineRow>();
@@ -72,6 +76,26 @@ public sealed class FinesDbContext(DbContextOptions<FinesDbContext> options) : D
         state.Property(s => s.LastOutcome).HasColumnName("last_outcome");
         state.Property(s => s.NextStep).HasColumnName("next_step");
         state.HasOne<FineRow>().WithMany().HasForeignKey(s => s.FineId);
+
+        var outbox = modelBuilder.Entity<OutboxRow>();
+        outbox.ToTable("outbox");
+        outbox.HasKey(o => o.Id);
+        outbox.Property(o => o.Id).HasColumnName("id").ValueGeneratedNever();
+        outbox.Property(o => o.FineId).HasColumnName("fine_id");
+        outbox.Property(o => o.DetailType).HasColumnName("detail_type");
+        outbox.Property(o => o.Payload).HasColumnName("payload").HasColumnType("jsonb");
+        outbox.Property(o => o.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("clock_timestamp()").ValueGeneratedOnAdd();
+        outbox.Property(o => o.PublishedAt).HasColumnName("published_at");
+        outbox.HasIndex(o => o.FineId);
+        outbox.HasIndex(o => o.CreatedAt).HasFilter("published_at IS NULL"); // the publisher's polling query
+
+        var inbox = modelBuilder.Entity<InboxRow>();
+        inbox.ToTable("inbox");
+        inbox.HasKey(i => i.MessageId); // duplicate delivery = key conflict (EQ4)
+        inbox.Property(i => i.MessageId).HasColumnName("message_id").ValueGeneratedNever();
+        inbox.Property(i => i.FineId).HasColumnName("fine_id");
+        inbox.Property(i => i.ReceivedAt).HasColumnName("received_at").HasDefaultValueSql("clock_timestamp()").ValueGeneratedOnAdd();
+        inbox.HasIndex(i => i.FineId);
     }
 }
 
