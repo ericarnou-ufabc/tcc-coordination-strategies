@@ -31,5 +31,6 @@
     <Project Path="tests/Datagen.Tests/Datagen.Tests.csproj" />
     <Project Path="tests/Fines.Application.Tests/Fines.Application.Tests.csproj" />
     <Project Path="tests/Fines.Domain.Tests/Fines.Domain.Tests.csproj" />
+    <Project Path="tests/Fines.IntegrationTests/Fines.IntegrationTests.csproj" />
   </Folder>
 </Solution>

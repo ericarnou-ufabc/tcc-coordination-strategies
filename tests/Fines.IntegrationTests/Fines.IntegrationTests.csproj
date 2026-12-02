@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Fine Service against real PostgreSQL (Testcontainers) and the real auxiliary services in process (v0 slice 2). -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\TestImages.cs" Link="Shared\TestImages.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FineService\Fines.Api\Fines.Api.csproj" />
+    <ProjectReference Include="..\..\src\FineService\Fines.Infrastructure\Fines.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\VehicleService\Vehicles.Api\Vehicles.Api.csproj" />
+    <ProjectReference Include="..\..\src\RentalService\Rentals.Api\Rentals.Api.csproj" />
+    <ProjectReference Include="..\..\src\UserService\Users.Api\Users.Api.csproj" />
+    <ProjectReference Include="..\..\tools\datagen\Datagen.csproj" />
+  </ItemGroup>
+</Project>

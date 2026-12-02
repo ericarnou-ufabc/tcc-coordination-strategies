@@ -6,8 +6,9 @@ using Vehicles.Api.Persistence;
 // Vehicle Service (M2-SD-01). Own database only (ADR 0005): connection string "VehicleServiceDb".
 var builder = WebApplication.CreateBuilder(args);
 
-var connectionString = builder.Configuration.GetConnectionString("VehicleServiceDb")
-    ?? throw new InvalidOperationException("Missing connection string 'VehicleServiceDb' (ConnectionStrings__VehicleServiceDb).");
+var connectionString = builder.Configuration.GetConnectionString("VehicleServiceDb") is { Length: > 0 } configured
+    ? configured
+    : throw new InvalidOperationException("Missing connection string 'VehicleServiceDb' (ConnectionStrings__VehicleServiceDb).");
 builder.Services.AddDbContext<VehicleDbContext>(options => options.UseNpgsql(connectionString));
 builder.Services.AddRequestCounting();
 builder.Services.AddHealthChecks().AddDbContextCheck<VehicleDbContext>();
