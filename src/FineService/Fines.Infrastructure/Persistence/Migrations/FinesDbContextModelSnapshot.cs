@@ -191,11 +191,10 @@ namespace Fines.Infrastructure.Persistence.Migrations
                         .HasColumnName("fine_id");
 
                     b.Property<string>("LastOutcome")
-                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("last_outcome");
 
-                    b.Property<int>("LastStep")
+                    b.Property<int?>("LastStep")
                         .HasColumnType("integer")
                         .HasColumnName("last_step");
 

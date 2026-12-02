@@ -30,10 +30,16 @@ public static class MessagingServiceCollectionExtensions
 
     /// <summary>One <see cref="SqsConsumer{THandler}"/> for <paramref name="queueName"/>; <typeparamref name="THandler"/> is resolved per message.</summary>
     public static IServiceCollection AddSqsConsumer<THandler>(this IServiceCollection services, string queueName)
+        where THandler : class, IMessageHandler =>
+        services.AddSqsConsumer(queueName, provider => provider.GetRequiredService<THandler>());
+
+    /// <summary>One <see cref="SqsConsumer{THandler}"/> for <paramref name="queueName"/>; the handler is built per message in the message's scope.</summary>
+    public static IServiceCollection AddSqsConsumer<THandler>(this IServiceCollection services, string queueName, Func<IServiceProvider, THandler> handlerFactory)
         where THandler : class, IMessageHandler
     {
         services.AddSingleton<IHostedService>(provider => new SqsConsumer<THandler>(
             queueName,
+            handlerFactory,
             provider.GetRequiredService<IAmazonSQS>(),
             provider.GetRequiredService<IServiceScopeFactory>(),
             provider.GetRequiredService<MessagingOptions>(),

@@ -118,7 +118,9 @@ public sealed class MessagingFixture : IAsyncLifetime
     }
 }
 
-[CollectionDefinition(Name)]
+// Runs alone: the LocalStack fixtures set process-wide AWS_* variables, and the E2/E3 hosts of
+// StrategiesFixture consume the same queue names, so the two collections must never overlap.
+[CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class MessagingGroup : ICollectionFixture<MessagingFixture>
 {
     public const string Name = "messaging";

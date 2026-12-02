@@ -92,9 +92,10 @@ public sealed class OrchestrationStateRow
 {
     public Guid FineId { get; set; }
 
-    public int LastStep { get; set; }
+    /// <summary>Last step run; null at the E2 start, before step 1.</summary>
+    public int? LastStep { get; set; }
 
-    public string LastOutcome { get; set; } = "";
+    public string? LastOutcome { get; set; }
 
     /// <summary>Next step, or null when the pipeline ended.</summary>
     public int? NextStep { get; set; }
