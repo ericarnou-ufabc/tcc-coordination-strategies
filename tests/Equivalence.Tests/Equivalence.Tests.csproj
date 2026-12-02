@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    V0 slice 4 (QA-owned): E1 = E2 = E3 equivalence, message counts (ADR 0013 §3) and V-03.
+    Comparison/ is pure (snapshots in, findings out); Snapshots/ reads fine_service_db after a drained run;
+    Harness/ drives a stack (load, drain, request counts).
+  -->
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+    <!-- Stack harness (Senior Dev, v0 slice 4): queue depths of the Compose LocalStack for the drain criterion. -->
+    <PackageReference Include="AWSSDK.SQS" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Expected paths come from QA's independent datagen classifier (one copy, shared by link). -->
+    <ProjectReference Include="..\..\tools\datagen\Datagen.csproj" />
+    <ProjectReference Include="..\..\src\FineService\Fines.Application\Fines.Application.csproj" />
+    <Compile Include="..\Datagen.AcceptanceTests\Support\FineClassifier.cs" Link="Shared\FineClassifier.cs" />
+    <Compile Include="..\Datagen.AcceptanceTests\Support\GeneratedDataset.cs" Link="Shared\GeneratedDataset.cs" />
+  </ItemGroup>
+
+</Project>

@@ -68,4 +68,5 @@ for n in 1 2 3 4 5; do
 done
 route "e3-early-termination" '["Event.EarlyTermination"]' "evt-step-6"
 
+touch /tmp/messaging-init-done # healthcheck marker of docker-compose.dev.yml
 echo "messaging-init: done"

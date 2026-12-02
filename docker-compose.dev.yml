@@ -1,0 +1,112 @@
+# v0 development stack (docs/tasks/V0.md item 1). Development only: measurements use the Terraform scenarios.
+#
+#   LOCALSTACK_AUTH_TOKEN must be set in the environment (never in a file).
+#   STRATEGY=E1|E2|E3 docker compose -f docker-compose.dev.yml up -d --build --wait
+#
+# Four PostgreSQL databases (one per service, ADR 0005), LocalStack with fines-bus, rules, queues and DLQs
+# (init script), the three auxiliary services and the Fine Service. Host ports are configurable (*_PORT).
+# Database credentials are development-only placeholders for local containers.
+name: fines-v0
+
+x-postgres-healthcheck: &postgres-healthcheck
+  # TCP, not the socket: the image's temporary init server listens only on the socket, so a socket check can
+  # report ready before the final server starts (race seen on 2026-12-02: "Connection refused" at migration).
+  test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U fines -d $${POSTGRES_DB}"]
+  interval: 2s
+  timeout: 3s
+  retries: 60
+
+x-dotnet-environment: &dotnet-environment
+  ASPNETCORE_URLS: http://+:8080
+  Database__ApplyMigrationsOnStartup: "true"
+  Logging__LogLevel__Default: Warning
+
+services:
+  fine-db:
+    image: postgres:17.11
+    environment: { POSTGRES_DB: fine_service_db, POSTGRES_USER: fines, POSTGRES_PASSWORD: fines }
+    ports: ["${FINE_DB_PORT:-15432}:5432"]
+    healthcheck: *postgres-healthcheck
+
+  vehicle-db:
+    image: postgres:17.11
+    environment: { POSTGRES_DB: vehicle_service_db, POSTGRES_USER: fines, POSTGRES_PASSWORD: fines }
+    ports: ["${VEHICLE_DB_PORT:-15433}:5432"]
+    healthcheck: *postgres-healthcheck
+
+  rental-db:
+    image: postgres:17.11
+    environment: { POSTGRES_DB: rental_service_db, POSTGRES_USER: fines, POSTGRES_PASSWORD: fines }
+    ports: ["${RENTAL_DB_PORT:-15434}:5432"]
+    healthcheck: *postgres-healthcheck
+
+  user-db:
+    image: postgres:17.11
+    environment: { POSTGRES_DB: user_service_db, POSTGRES_USER: fines, POSTGRES_PASSWORD: fines }
+    ports: ["${USER_DB_PORT:-15435}:5432"]
+    healthcheck: *postgres-healthcheck
+
+  localstack:
+    build: infra/localstack
+    environment:
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:?set LOCALSTACK_AUTH_TOKEN in the environment}
+      SERVICES: sqs,events
+    ports: ["${LOCALSTACK_PORT:-4566}:4566"]
+    healthcheck:
+      # The image has no curl; the init script touches this marker once the whole topology exists.
+      test: ["CMD-SHELL", "test -f /tmp/messaging-init-done"]
+      interval: 2s
+      timeout: 3s
+      retries: 120
+
+  vehicle-service:
+    restart: on-failure
+    build: { context: ., args: { PROJECT: src/VehicleService/Vehicles.Api/Vehicles.Api.csproj, ASSEMBLY: Vehicles.Api } }
+    environment:
+      <<: *dotnet-environment
+      ConnectionStrings__VehicleServiceDb: Host=vehicle-db;Database=vehicle_service_db;Username=fines;Password=fines
+    ports: ["${VEHICLE_PORT:-18081}:8080"]
+    depends_on: { vehicle-db: { condition: service_healthy } }
+
+  rental-service:
+    restart: on-failure
+    build: { context: ., args: { PROJECT: src/RentalService/Rentals.Api/Rentals.Api.csproj, ASSEMBLY: Rentals.Api } }
+    environment:
+      <<: *dotnet-environment
+      ConnectionStrings__RentalServiceDb: Host=rental-db;Database=rental_service_db;Username=fines;Password=fines
+    ports: ["${RENTAL_PORT:-18082}:8080"]
+    depends_on: { rental-db: { condition: service_healthy } }
+
+  user-service:
+    restart: on-failure
+    build: { context: ., args: { PROJECT: src/UserService/Users.Api/Users.Api.csproj, ASSEMBLY: Users.Api } }
+    environment:
+      <<: *dotnet-environment
+      ConnectionStrings__UserServiceDb: Host=user-db;Database=user_service_db;Username=fines;Password=fines
+    ports: ["${USER_PORT:-18083}:8080"]
+    depends_on: { user-db: { condition: service_healthy } }
+
+  fine-service:
+    restart: on-failure
+    build: { context: ., args: { PROJECT: src/FineService/Fines.Api/Fines.Api.csproj, ASSEMBLY: Fines.Api } }
+    environment:
+      <<: *dotnet-environment
+      STRATEGY: ${STRATEGY:-E1}
+      Pipeline__Concurrency: ${PIPELINE_CONCURRENCY:-8}
+      Outbox__PollingInterval: "00:00:00.010"
+      ConnectionStrings__FineServiceDb: Host=fine-db;Database=fine_service_db;Username=fines;Password=fines
+      Clients__VehicleService__BaseUrl: http://vehicle-service:8080
+      Clients__RentalService__BaseUrl: http://rental-service:8080
+      Clients__UserService__BaseUrl: http://user-service:8080
+      # Scenario-A style: the AWS SDK reads the endpoint from the environment only (A-04).
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    ports: ["${FINE_PORT:-18080}:8080"]
+    depends_on:
+      fine-db: { condition: service_healthy }
+      localstack: { condition: service_healthy }
+      vehicle-service: { condition: service_started }
+      rental-service: { condition: service_started }
+      user-service: { condition: service_started }
