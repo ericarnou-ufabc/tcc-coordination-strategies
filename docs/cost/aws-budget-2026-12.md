@@ -147,3 +147,45 @@ Não tenho credenciais da conta, e o servidor MCP da AWS desta sessão falhou ao
 3. **AWS Budget com alerta** (console: Billing → Budgets → Create budget → Cost budget → mensal, US$ 100; alertas em 50%, 80% e 100% do custo real e 100% do previsto, por e-mail). Pela CLI, com o arquivo `budget.json` (`{"BudgetName":"tcc-100","BudgetLimit":{"Amount":"100","Unit":"USD"},"TimeUnit":"MONTHLY","BudgetType":"COST"}`):
    `aws budgets create-budget --account-id <id> --budget file://budget.json --notifications-with-subscribers file://notifications.json`.
    Recomendo também uma **Budget action** ou um alarme que avise ao chegar em US$ 80, porque o orçamento só alerta, não para os recursos.
+
+## 8. Host do cenário A fora da AWS (pedido do Supervisor, 2026-12-01)
+
+Objetivo: pagar o host A com créditos do GitHub Student Developer Pack e deixar os US$ 100 da AWS inteiros para o B e as sondas. Pelo §5, isso cabe até com R = 200/s: 146,80 − 55,00 = 91,80.
+
+### 8.1 Ofertas de nuvem do Student Pack hoje
+Fonte: `https://education.github.com/pack` e `/pack/offers`, lidas em 2026-12-01. As páginas não mostram data nas ofertas de nuvem.
+
+| Provedor | Texto da oferta | Serve para o host A? |
+|---|---|---|
+| Microsoft Azure (18+) | "Free access to 25+ Microsoft Azure cloud services plus $100 in Azure credit." | Sim, se a cota de vCPU permitir (§8.3) |
+| Microsoft Visual Studio Dev Essentials | "1 free year of Azure services with $200 credit for the 1st month and more." | Talvez: o crédito vale por 1 mês |
+| Heroku | "$13 USD per month for 24 months." | Não: PaaS, sem VM nem Docker privilegiado |
+| LocalStack | "Free license to LocalStack's most powerful AWS emulator…" | É a licença do emulador (D16), não um host |
+| Outras (MongoDB, Appwrite, Camber, Deepnote, Codespaces, Pages…) | — | Não: nenhuma dá uma VM de ~32 vCPU |
+
+**A DigitalOcean não aparece mais no pack** (nenhuma oferta dela nas duas páginas). Não há crédito de estudante para ela.
+
+Azure for Students (`https://azure.microsoft.com/en-us/free/students/`, lida em 2026-12-01): "$100 credit … within 12 months", "no credit card required". Quando o crédito acaba, "your subscription and products will be disabled" se o titular não migrar para pago. A página não declara limite de tamanho de VM nem cota de vCPU. A FAQ da Microsoft sobre Azure for Students em learn.microsoft.com respondeu 404.
+
+### 8.2 Instâncias candidatas (≈ 32 vCPU; precisa de ≥ 20,5 vCPU e ≥ 57 GiB, §2)
+
+| Provedor / tipo | vCPU / GiB | US$/h | Fonte (data) | Horas cobertas pelo crédito (de 36) |
+|---|---|---|---|---|
+| Azure D32s v5 | 32 / 128 | 1,536 | Azure Retail Prices API, eastus, Linux, Consumption (vigência 2021-11-01; consultada em 2026-12-01) | US$ 100: 65 h → **as 36 h** |
+| Azure F32s v2 | 32 / 64 | 1,353 | idem (vigência 2025-10-01) | 73 h → **as 36 h** (64 GiB: folga apertada para o PI8, como a c7g.8xlarge) |
+| Azure E32as v5 | 32 / 256 | 1,808 | idem (vigência 2021-12-01) | 55 h → as 36 h |
+| DigitalOcean CPU-Optimized | 32 / 64 | 1,000 | `digitalocean.com/pricing/droplets` (lida em 2026-12-01) | **0 h**: não há crédito de estudante; seria pago pelo autor (36 × 1,00 = US$ 36) |
+| DigitalOcean General Purpose | 32 / 128 | 1,500 | idem | 0 h (pago: US$ 54) |
+
+Recomendação, se a cota permitir: **Azure D32s v5**. Ela tem a mesma folga de memória da m7g.8xlarge, e os US$ 100 cobrem as 36 h com ~US$ 45 sobrando para disco (Managed Disk, preço a cotar se essa opção avançar) e repetições.
+
+### 8.3 Restrições a verificar (não verificadas por mim)
+- **Cota de vCPU da assinatura Azure for Students:** nenhuma das páginas lidas a declara. Antes de qualquer setup, o autor deve abrir o portal do Azure → Subscriptions → Usage + quotas e conferir, na região escolhida, "Total Regional vCPUs" e a cota da família (Standard DSv5 ou FSv2) para ≥ 32 vCPU. Se ela for menor e a assinatura de estudante não aceitar aumento, a opção Azure cai.
+- **Visual Studio Dev Essentials:** o crédito de US$ 200 vale só no 1º mês. Piloto e campanha precisariam caber nessa janela. A exigência de cartão não foi verificada.
+- **Crédito do Azure for Students no Marketplace:** não pode ser usado ("can't be used for Azure Marketplace offers"). Use imagem Linux padrão, não de terceiros.
+
+### 8.4 Efeito na validade de um host x86 ou de outro provedor
+- **Piloto e campanha do cenário A:** nada muda no desenho. O PI1 continua verificando se os limites de CPU e memória são aplicados aos contêineres, agora no host escolhido.
+- **Calibração P1–P3 (fator LocalStack ÷ AWS):** concordo com a leitura do Supervisor. O fator compara o caminho emulado (LocalStack, no host A) com o caminho real (EventBridge/SQS/ALB na AWS), não processador com processador. "Mesma família Graviton" era uma conveniência, não um requisito. Ressalva: o fator vale para "LocalStack **neste** host". Um host mais rápido ou mais lento muda o numerador. Por isso o DEV_REPORT §6 e o texto do TCC devem registrar o tipo exato do host (provedor, SKU, vCPU, memória, CPU) junto com o fator. Nenhum fator é portátil entre hosts.
+- **vCPU com SMT:** no Azure (Dsv5, Fsv2) e na DigitalOcean, 1 vCPU = 1 thread de hardware, enquanto no Graviton 1 vCPU = 1 núcleo. Com SMT, há mais chance de interferência entre threads irmãs, o que aumenta a variabilidade. Isso não enviesa uma estratégia em relação à outra, porque as três rodam no mesmo host e na mesma ordem sorteada (RMIT). O PI6 (CV entre repetições) é quem mostra se o ruído cabe no número de repetições.
+- **Imagens:** em host x86, as imagens do projeto são publicadas para amd64. Imagem multi-arch serve para os dois.
