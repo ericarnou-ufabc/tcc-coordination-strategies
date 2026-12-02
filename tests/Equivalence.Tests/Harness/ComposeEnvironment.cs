@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Equivalence.Tests.Comparison;
+using Npgsql;
 
 namespace Equivalence.Tests.Harness;
 
@@ -12,7 +13,17 @@ public sealed class ComposeEnvironment(string repositoryRoot, string host)
 {
     public const string ProjectName = "fines-v0-equivalence";
 
+    private int _runs;
+
     public string Host { get; } = host;
+
+    /// <summary>
+    /// Npgsql pool key of the current stack: <c>Application Name</c> of every connection string exposed here,
+    /// <c>v0-&lt;strategy&gt;-&lt;n&gt;</c>, new for every <see cref="UpAsync"/>. Npgsql keys pools by connection string,
+    /// so a connection opened against an earlier stack can never be reused, even without <see cref="DownAsync"/>'s
+    /// pool clearing (structural guard required by the Supervisor, PR #53).
+    /// </summary>
+    public string PoolKey { get; private set; } = "v0-none-0";
 
     public Uri FineService => new($"http://{Host}:18080/");
 
@@ -46,7 +57,8 @@ public sealed class ComposeEnvironment(string repositoryRoot, string host)
     /// <summary>Clean stack for <paramref name="strategy"/>: previous containers and volumes removed first.</summary>
     public async Task UpAsync(Strategy strategy, CancellationToken ct)
     {
-        await DownAsync(ct);
+        await DownAsync(ct); // also clears every Npgsql pool
+        PoolKey = $"v0-{strategy}-{++_runs}";
         await ComposeAsync(strategy, ct, "up", "-d", "--build", "--wait", "--wait-timeout", "300");
         foreach (var service in new[] { FineService, VehicleService, RentalService, UserService })
         {
@@ -54,13 +66,36 @@ public sealed class ComposeEnvironment(string repositoryRoot, string host)
         }
     }
 
-    public Task DownAsync(CancellationToken ct) => ComposeAsync(Strategy.E1, ct, "down", "-v", "--remove-orphans");
+    /// <summary>
+    /// Removes the stack and clears every Npgsql pool: the connection strings are identical across runs (same host
+    /// and ports), so a pooled connection to the removed server would be handed to the next stack and fail with
+    /// 57P01 on first use (PR #53, CI run 46872135940).
+    /// </summary>
+    public async Task DownAsync(CancellationToken ct)
+    {
+        await ComposeAsync(Strategy.E1, ct, "down", "-v", "--remove-orphans");
+        NpgsqlConnection.ClearAllPools();
+    }
 
     /// <summary>Logs of every container of the running stack (kept as evidence when a run fails).</summary>
     public Task<string> LogsAsync(CancellationToken ct) => ComposeAsync(Strategy.E1, ct, "logs", "--no-color");
 
     private string Database(int port, string name) =>
-        $"Host={Host};Port={port};Database={name};Username=fines;Password=fines";
+        $"Host={Host};Port={port};Database={name};Username=fines;Password=fines;Application Name={PoolKey}";
+
+    /// <summary>
+    /// Connections on the fine database opened under an earlier stack's pool key (must be 0): the observable side of
+    /// <see cref="PoolKey"/>.
+    /// </summary>
+    public async Task<long> ForeignPoolConnectionsAsync(CancellationToken ct)
+    {
+        await using var connection = new NpgsqlConnection(FineServiceDb);
+        await connection.OpenAsync(ct);
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM pg_stat_activity WHERE application_name LIKE 'v0-%' AND application_name <> @current", connection);
+        command.Parameters.AddWithValue("current", PoolKey);
+        return (long)(await command.ExecuteScalarAsync(ct))!;
+    }
 
     private async Task<string> ComposeAsync(Strategy strategy, CancellationToken ct, params string[] arguments)
     {
