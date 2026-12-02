@@ -46,3 +46,10 @@ The original text ("E3 = 1 per executed step plus the initial event") gives 7 pu
 
 Added acceptance test (M4): a complete-path fine produces exactly 12 publications / 12 deliveries in E2 and 6 / 6 in E3, and each early path matches its row above.
 QA.md §5 has the same ambiguous wording ("mais o evento inicial"). It is the author's specification, and the Supervisor has raised it with the author; this ADR is the rule the tests follow.
+
+## Addition — M5 (2026-12-01, Supervisor review of v0 slice 3a; threat T-08)
+8. **Effective concurrency per execution.** EQ2 sets the same N for the E1 worker pool and for the concurrent handlers **per queue** in E2/E3. So the total parallel work can differ: E1 ≤ N fines in steps, while E2/E3 allow up to N per queue (7 queues in E2, 6 in E3). The runner reports, per execution and from `processing_history` alone (database clock, identical in the three strategies, no extra instrumentation):
+   - `max_concurrent_steps_total`: the maximum number of step intervals `[started_at, finished_at)` open at the same instant (sweep over all fines);
+   - `max_concurrent_steps_by_step[1..6]`: the same, per step;
+   - the time-weighted mean of both over the measurement window.
+   These columns go into `docs/results-schema.md`, so the text can quantify the difference in effective parallelism between strategies at each load level. The E2 orchestrator's own response handling has no `processing_history` row; its concurrency is coordination work and is reported separately only if the pilot shows it matters.
