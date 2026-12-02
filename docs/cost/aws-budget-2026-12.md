@@ -148,7 +148,7 @@ Não tenho credenciais da conta, e o servidor MCP da AWS desta sessão falhou ao
    `aws budgets create-budget --account-id <id> --budget file://budget.json --notifications-with-subscribers file://notifications.json`.
    Recomendo também uma **Budget action** ou um alarme que avise ao chegar em US$ 80, porque o orçamento só alerta, não para os recursos.
 
-## 8. Host do cenário A fora da AWS (pedido do Supervisor, 2026-12-01)
+## 8. Host do cenário A fora da AWS (pedido do Supervisor, 2026-12-01) — **NÃO ADOTADO** (ADR 0016: cenário A adiado; nenhum host Azure será contratado)
 
 Objetivo: pagar o host A com créditos do GitHub Student Developer Pack e deixar os US$ 100 da AWS inteiros para o B e as sondas. Pelo §5, isso cabe até com R = 200/s: 146,80 − 55,00 = 91,80.
 
@@ -189,3 +189,25 @@ Recomendação, se a cota permitir: **Azure D32s v5**. Ela tem a mesma folga de 
 - **Calibração P1–P3 (fator LocalStack ÷ AWS):** concordo com a leitura do Supervisor. O fator compara o caminho emulado (LocalStack, no host A) com o caminho real (EventBridge/SQS/ALB na AWS), não processador com processador. "Mesma família Graviton" era uma conveniência, não um requisito. Ressalva: o fator vale para "LocalStack **neste** host". Um host mais rápido ou mais lento muda o numerador. Por isso o DEV_REPORT §6 e o texto do TCC devem registrar o tipo exato do host (provedor, SKU, vCPU, memória, CPU) junto com o fator. Nenhum fator é portátil entre hosts.
 - **vCPU com SMT:** no Azure (Dsv5, Fsv2) e na DigitalOcean, 1 vCPU = 1 thread de hardware, enquanto no Graviton 1 vCPU = 1 núcleo. Com SMT, há mais chance de interferência entre threads irmãs, o que aumenta a variabilidade. Isso não enviesa uma estratégia em relação à outra, porque as três rodam no mesmo host e na mesma ordem sorteada (RMIT). O PI6 (CV entre repetições) é quem mostra se o ruído cabe no número de repetições.
 - **Imagens:** em host x86, as imagens do projeto são publicadas para amd64. Imagem multi-arch serve para os dois.
+
+## 9. Recálculo: só o cenário B com US$ 200 (ADR 0016, 2026-12-01)
+
+O cenário A e as sondas P1–P3 estão adiados, então o crédito de **US$ 200** cobre só o cenário B. Os preços são os mesmos do §1.
+
+**Horas do B (P):** 40 h. São as 30 h do §3 mais 10 h, porque sem o ensaio no cenário A a depuração e o smoke (S-01..S-06) acontecem direto na AWS.
+
+| Item | Conta | US$ |
+|---|---|---|
+| Fixo | 40 h × 1,088 | 43,52 |
+| RDS gp3 (P: 4 × 20 GB) | 80 × 0,115 × 40/730 | 0,50 |
+| Container Insights (P: ~50 métricas) + logs (P: < 1 GB) | 50 × 0,30 × 40/730 + < 0,50 | ≈ 1,32 |
+| **Subtotal fixo** | | **≈ 45,34** |
+| Variável (campanha D19 + 20% de piloto) | 0,241 × R × 1,2 | ≈ 0,289 × R |
+
+| C_ref R (multas/s) | Total do B | Sobra dos US$ 200 |
+|---|---|---|
+| 50 | ≈ 59,79 | ≈ 140 |
+| 100 | ≈ 74,24 | ≈ 126 |
+| 200 | ≈ 103,14 | ≈ 97 |
+
+**Cabe nos US$ 200 até R ≈ 535 multas/s** ((200 − 45,34) ÷ 0,289). Nenhum corte do §6 é necessário. A sobra cobre repetições descartadas além da margem e, se o autor quiser, a volta do cenário A ou das sondas (ADR 0016: adiados, opcionais). Se o crédito vier com regras (validade, serviços elegíveis, plano gratuito), as verificações do §7 continuam valendo antes do primeiro `apply`.
