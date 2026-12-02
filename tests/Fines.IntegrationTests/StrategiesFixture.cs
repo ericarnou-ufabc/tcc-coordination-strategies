@@ -298,7 +298,8 @@ public sealed class StrategiesFixture : IAsyncLifetime
 /// <summary>One strategy's run: its host, the fineId of each line, the HTTP calls it caused, the drain time.</summary>
 public sealed record StrategyRun(FineHost Host, IReadOnlyList<Guid> FineIds, IReadOnlyDictionary<string, long> RequestCounts, TimeSpan DrainTime);
 
-[CollectionDefinition(Name)]
+// Runs alone (see MessagingGroup): its consumers would otherwise read the topology tests' messages.
+[CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class StrategiesGroup : ICollectionFixture<StrategiesFixture>
 {
     public const string Name = "strategies";

@@ -175,19 +175,38 @@ public sealed class E2E3BehaviourTests(StrategiesFixture stack)
     }
 
     [Theory]
-    [InlineData("E2", "cmd-step-1-dlq")]
-    [InlineData("E3", "evt-step-1-dlq")]
-    public async Task Invalid_fine_message_reaches_the_dlq_after_3_receives_without_effects(string strategy, string dlq)
+    [InlineData("E2", "cmd-step-1")]
+    [InlineData("E3", "evt-step-1")]
+    public async Task Invalid_fine_message_reaches_the_dlq_after_3_receives_without_effects(string strategy, string queue)
     {
         SkipUnlessAvailable();
         var host = stack.Runs[strategy].Host;
+        var dlq = queue + "-dlq";
+
+        // Test-only shortcut: this queue's visibility timeout drops to 2 s for this test and is restored after, so the
+        // 3 receives take seconds instead of 90 s. maxReceiveCount and the DLQ are the init script's, unchanged.
+        using var sqs = MessagingFixture.Sqs();
+        var queueUrl = await MessagingFixture.QueueUrlAsync(queue);
+        await sqs.SetQueueAttributesAsync(queueUrl, new Dictionary<string, string> { ["VisibilityTimeout"] = "2" }, Ct);
+        try
+        {
+            await AssertReachesDlqWithoutEffects(host, dlq);
+        }
+        finally
+        {
+            await sqs.SetQueueAttributesAsync(queueUrl, new Dictionary<string, string> { ["VisibilityTimeout"] = "30" }, Ct);
+        }
+    }
+
+    private async Task AssertReachesDlqWithoutEffects(FineHost host, string dlq)
+    {
         var fine = stack.Data.Fines.First(f => f.Class == FineClass.NearDeadline);
         var fineId = await Post(host, ExpectedPath.Payload(fine, noticeNumber: "X" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant(), plate: "INVALID"));
 
         using var sqs = MessagingFixture.Sqs();
         var url = await MessagingFixture.QueueUrlAsync(dlq);
         Message? dead = null;
-        var deadline = DateTime.UtcNow.AddSeconds(150); // 3 receives with a 30 s visibility timeout
+        var deadline = DateTime.UtcNow.AddSeconds(60); // 3 receives with the 2 s visibility timeout set above
         while (dead is null && DateTime.UtcNow < deadline)
         {
             var received = await sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = url, MaxNumberOfMessages = 10, WaitTimeSeconds = 5 }, Ct);
