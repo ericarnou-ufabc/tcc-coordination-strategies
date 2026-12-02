@@ -102,3 +102,45 @@ jobs:
       - name: Coverage gate
         run: python3 tools/ci/coverage_gate.py coverage-report/Cobertura.xml | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash -o pipefail {0}
+
+  # v0 equivalence (docs/tasks/V0.md items 2–3): the v0 load through E1, E2 and E3 on clean docker-compose.dev.yml
+  # stacks, checked by QA's comparator. Separate job (Tech Lead decision): builds the images and runs 3 × 2 000 fines.
+  equivalence:
+    needs: build-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET SDK pinned by global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore (locked mode)
+        run: dotnet restore --locked-mode
+
+      - name: Build
+        run: dotnet build -c Release --no-restore
+
+      - name: Equivalence E1 = E2 = E3 (v0 load)
+        env:
+          EQUIVALENCE: "true"
+          EQUIVALENCE_REPORT: ${{ github.workspace }}/equivalence-report.md
+          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
+        run: dotnet test --project tests/Equivalence.Tests -c Release --no-build
+
+      - name: Equivalence summary
+        if: success() || failure()
+        run: |
+          if [ -f equivalence-report.md ]; then cat equivalence-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload equivalence output
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: equivalence
+          path: |
+            equivalence-report.md
+            compose-logs-*.txt
+          if-no-files-found: warn

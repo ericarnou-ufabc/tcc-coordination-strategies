@@ -7,6 +7,8 @@
   -->
   <ItemGroup>
     <PackageReference Include="Npgsql" />
+    <!-- Stack harness (Senior Dev, v0 slice 4): queue depths of the Compose LocalStack for the drain criterion. -->
+    <PackageReference Include="AWSSDK.SQS" />
   </ItemGroup>
 
   <ItemGroup>
