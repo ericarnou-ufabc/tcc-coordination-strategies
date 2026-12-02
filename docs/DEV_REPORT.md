@@ -242,6 +242,40 @@ Testes de integração (`tests/Fines.IntegrationTests`, novo): PostgreSQL real (
   - um payload inválido não produz efeitos, e na E1 isso é registrado em nível Error;
   - o `/intake` responde 400 ou 202 conforme o contrato.
 
+#### 3.3.2 E2 e E3 (fatia 3b do v0, commit `e41a7d2`)
+
+**O que fazem.**
+- **E2, orquestração assíncrona:** um orquestrador envia um comando por step pela mensageria e reage à resposta.
+- **E3, coreografia:** não há orquestrador; cada step reage ao evento do step anterior e publica o seu.
+
+**Garantia de mesma implementação.** E2 e E3 usam exatamente as mesmas peças da fatia 3a: envelope, filas definidas por um único script, `MessagingOptions`, `OutboxPublisher` e `SqsConsumer`. E as três estratégias usam o mesmo `StepExecutor`, os mesmos handlers dos steps e o mesmo `StepTransition`. O que muda entre elas é só o que acontece **em volta** do step:
+
+| | E1 | E2 | E3 |
+|---|---|---|---|
+| Início (`StartAsync`) | id da multa no canal | `orchestration_state` (início) + `Command.Step1` no outbox, numa transação | `Event.FineReceived` no outbox |
+| Quem dispara o step N | o worker, por chamada de método | mensagem na fila `cmd-step-N` | mensagem na fila `evt-step-N` (roteada pelas regras do EventBridge) |
+| Na transação do step | o step | inbox → step → `Response.StepN` no outbox | inbox → step → evento escolhido pelo `StepTransition` no outbox |
+| Próximo step decidido por | `StepTransition.Next` no worker | `StepTransition.Next` no consumidor de respostas, que grava o `orchestration_state` (mesmo código da E1) e publica `Command.Step{próximo}` | `ChoreographyEvents.Next`, que usa `StepTransition.Next`: `Event.StepNCompleted` se o próximo é N+1, `Event.EarlyTermination` se pula para o Routing, nada depois do Routing |
+| Estado central | `orchestration_state` | `orchestration_state` | nenhum |
+
+**Decisões locais:**
+- **Ganchos do `StepExecutor` (`StepHooks`).** O inbox, antes, e as mensagens de saída, depois, rodam dentro da transação do próprio step. Assim, inbox, efeito e outbox são gravados juntos ou não são gravados (SENIOR_DEVELOPER.md §4.6). A E1 usa `StepHooks.None`: o mesmo caminho de código, sem ganchos.
+- **Cada consumidor sabe qual step executa pela fila que lê** (`cmd-step-N`, `evt-step-N`), por meio de uma fábrica de handler por fila. Na E3, isso mantém a ordem dos steps só nas regras do EventBridge, sem nenhum código que traduza tipo de evento em step.
+- **`orchestration_state.last_step`/`last_outcome` passaram a aceitar NULL** (migration `OrchestrationStart`), para o início da E2, quando nenhum step rodou ainda.
+
+Testes (`tests/Fines.IntegrationTests`, LocalStack + PostgreSQL + serviços auxiliares em processo): a mesma carga do `datagen` (semente 13, 150 multas, com `Expired`) passa pela E2 e depois pela E3.
+- **Localmente**, `E2E3RunTests`, 10/10, no contêiner do SDK com `CI=true`:
+  - caminhos por classe;
+  - V-03 com `completed_at = finished_at(6)`;
+  - publicações e entregas por multa iguais a 2 × steps (E2) e 1 × steps (E3), ADR 0013 §3;
+  - `orchestration_state` só na E2;
+  - chamadas HTTP por rota;
+  - filas e DLQs vazias ao fim.
+- **No CI**, `E2E3BehaviourTests`, cujos testes de DLQ levam minutos por causa do timeout de visibilidade de 30 s:
+  - duplicata com grafia diferente (4 mensagens na E2, 2 na E3);
+  - reentrega descartada pelo inbox, sem efeitos;
+  - multa inválida na DLQ depois de 3 recebimentos, sem efeitos (critério M4 do ADR 0015).
+
 ### 3.4 Outbox/Inbox e mensageria (fatia 3a do v0, commits `c614ef8`, `2d3278e` e `b3f94d2`)
 
 **O que faz.** Fornece a infraestrutura de mensageria comum a E2 e E3: o envelope, a topologia de filas, o outbox, o inbox, o publicador para o EventBridge e o consumidor SQS. A E1 não registra nada disso: as tabelas existem, mas o outbox e o inbox ficam vazios, como pede o contrato 3 do V0.md.
@@ -918,3 +952,4 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-12-01 | Tech Lead | Fatia 3a da v0 (PR #45) revisada por amostragem e mesclada. EQ5/EQ6: uma função `create_queue` com um único bloco de atributos para todas as filas de E2/E3 (script de init do LocalStack, única definição); regras por `source` + `detail-type`; um `MessagingOptions` (`Outbox:PollingInterval`, lote 10, N = `Pipeline:Concurrency`); `FOR UPDATE SKIP LOCKED`; um `SqsConsumer` genérico. Secret `LOCALSTACK_AUTH_TOKEN` usado no passo de testes do CI. A primeira run (46784241247) foi bloqueada pelo gate (`Fines.Application` ramos 96,88%); depois da correção, run 46785307157 em `f25aeb4`: 825/825, 0 pulados, LocalStack real no CI, gate aprovado | (PR #45) |
 | 2026-12-01 | Tech Lead | Decisão do autor (repassada pelo Supervisor; confirmada diretamente ao Tech Lead): cenário B como caminho principal com US$ 200 de crédito AWS; cenário A e P1–P3 adiados e opcionais. ADR 0016; D-05 (§8); T-07 sem efeito (§9); plano em `docs/tasks/PLAN.md` (CÓDIGO → INFRAESTRUTURA → TESTE); `docs/cost` §8 (Azure) marcado como não adotado e §9 com o B sozinho: ≈ US$ 60 / 74 / 103 para C_ref = 50 / 100 / 200, cabendo em US$ 200 até ≈ 535 multas/s. EQ6: o módulo Terraform `messaging` será a única definição de filas, aplicado também ao LocalStack via `tflocal`; o script de init sai no mesmo PR | (docs/adr-0016-scenario-b-first) |
 | 2026-12-01 | Tech Lead | ADR 0016, D-05 e PLAN.md aceitos pelo Supervisor. Regras da fase 2 acrescentadas ao `PLAN.md`: AWS Budget como recurso `aws_budgets_budget` no Terraform (sem apply sem alerta; smoke S-07); D17 como blocos `validation` (uma AZ, sem Spot, sem autoscaling, sem classes burstable), reprovando no `terraform plan` | (docs/plan-phase2-guards) |
+| 2026-12-02 | Senior Dev | v0 fatia 3b: E2 (`AsyncOrchestrator`, consumidores de `cmd-step-N` e de `orchestrator-responses`) e E3 (`ChoreographyStarter`, consumidores de `evt-step-N`, `ChoreographyEvents`) sobre a mensageria da 3a; `StepHooks` no `StepExecutor`; composição por `STRATEGY` para E2/E3; migration `OrchestrationStart`. Seção 3.3.2. Medido no contêiner do SDK com `CI=true`, contra `localstack/localstack:2026.10.7` e `postgres:17.11`: `E2E3RunTests` 10/10. Na WSL sem Docker: 855 testes, 0 falhas, 105 pulados. Os testes de comportamento (duplicata, reentrega, DLQ) rodam no CI | `e41a7d2` |
