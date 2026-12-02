@@ -99,3 +99,35 @@ public sealed class OrchestrationStateRow
     /// <summary>Next step, or null when the pipeline ended.</summary>
     public int? NextStep { get; set; }
 }
+
+/// <summary>
+/// Row of <c>outbox</c> (E2/E3, identical in both): written in the same transaction as the effect that
+/// produces it; <see cref="Id"/> is the message id end to end (V0.md contract 3). <c>published_at</c> is set by
+/// the <c>OutboxPublisher</c> after <c>PutEvents</c>.
+/// </summary>
+public sealed class OutboxRow
+{
+    public Guid Id { get; set; }
+
+    public Guid FineId { get; set; }
+
+    public string DetailType { get; set; } = "";
+
+    /// <summary>JSON <c>{ "step", "outcome" }</c> of the message (null for commands and <c>Event.FineReceived</c>).</summary>
+    public string Payload { get; set; } = "{}";
+
+    /// <summary><c>clock_timestamp()</c> at insert; becomes the envelope's <c>occurredAt</c>.</summary>
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset? PublishedAt { get; set; }
+}
+
+/// <summary>Row of <c>inbox</c> (E2/E3): one per delivered message id, inserted in the same transaction as the effect.</summary>
+public sealed class InboxRow
+{
+    public Guid MessageId { get; set; }
+
+    public Guid FineId { get; set; }
+
+    public DateTimeOffset ReceivedAt { get; set; }
+}

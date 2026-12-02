@@ -8,4 +8,7 @@ namespace TestSupport;
 internal static class TestImages
 {
     public const string Postgres = "postgres:17.11";
+
+    /// <summary>LocalStack pinned by the Tech Lead (V0.md); needs LOCALSTACK_AUTH_TOKEN from the environment.</summary>
+    public const string LocalStack = "localstack/localstack:2026.10.7";
 }

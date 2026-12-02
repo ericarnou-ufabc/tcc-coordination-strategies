@@ -240,8 +240,31 @@ Testes de integração (`tests/Fines.IntegrationTests`, novo): PostgreSQL real (
   - um payload inválido não produz efeitos, e na E1 isso é registrado em nível Error;
   - o `/intake` responde 400 ou 202 conforme o contrato.
 
-### 3.4 Outbox/Inbox
-*(pendente — M4)*
+### 3.4 Outbox/Inbox e mensageria (fatia 3a do v0, commits `c614ef8`, `2d3278e` e `b3f94d2`)
+
+**O que faz.** Fornece a infraestrutura de mensageria comum a E2 e E3: o envelope, a topologia de filas, o outbox, o inbox, o publicador para o EventBridge e o consumidor SQS. A E1 não registra nada disso: as tabelas existem, mas o outbox e o inbox ficam vazios, como pede o contrato 3 do V0.md.
+
+**Garantia de mesma implementação em E2 e E3** (EQ3, EQ5, EQ6). Há um único envelope, uma única definição de filas, um único `MessagingOptions` e um único consumidor genérico. A fatia 3b usa essas mesmas peças nas duas estratégias.
+
+| Peça | Como foi implementada |
+|---|---|
+| Contrato (`Fines.Application/Messaging`) | `MessageEnvelope { messageId, fineId, type, step, outcome, occurredAt, payload }`, serializado com `JsonDefaults.Options` e lido do `detail` do evento que o EventBridge entrega ao SQS. `MessageTypes` define a `source` `fine-service` e os `detail-type`: `Command.StepN`, `Response.StepN`, `Event.FineReceived`, `Event.StepNCompleted`, `Event.EarlyTermination` |
+| Topologia (`infra/localstack/init/ready.d/10-messaging.sh`) | Hook `READY` do LocalStack e **única definição de filas** até o Terraform (M5). Cria o barramento `fines-bus` e 13 filas (`cmd-step-1..6`, `orchestrator-responses`, `evt-step-1..6`), cada uma com sua DLQ. Os atributos vêm de **um único bloco** (visibilidade 30 s, espera de recebimento 20 s, `maxReceiveCount` 3). As regras filtram por `detail-type` e `source`. A ordem da E3 fica nas regras: `Event.FineReceived` → `evt-step-1`, `Event.StepNCompleted` → `evt-step-(N+1)`, `Event.EarlyTermination` → `evt-step-6` |
+| `outbox` | `id` (que é o `message_id` de ponta a ponta), `fine_id` indexado, `detail_type`, `payload jsonb` com `{step, outcome}`, `created_at = clock_timestamp()` (vira o `occurredAt`) e `published_at`; índice parcial para a consulta de publicação. `OutboxEventPublisher` (a porta `IEventPublisher`) só adiciona a linha ao `DbContext` de quem publica, de modo que ela é gravada junto com o efeito (sem *dual write*). O id é gerado pelo produtor |
+| `OutboxPublisher` | A cada `Outbox:PollingInterval` (10 ms), lê até 10 linhas não publicadas com `FOR UPDATE SKIP LOCKED`, envia tudo num único `PutEvents` e marca `published_at` das entradas aceitas, na mesma transação. Um lote cheio é seguido imediatamente pelo próximo. Uma rodada com falha é registrada em nível Error e repetida |
+| `inbox` | `message_id` (PK), `fine_id` indexado, `received_at`. `Inbox.TryAcceptAsync` faz `INSERT ... ON CONFLICT DO NOTHING` na transação de quem consome; `false` significa reentrega, que é confirmada e descartada |
+| `SqsConsumer<THandler>` | O mesmo para todas as filas: long polling de 20 s, lotes de 10, no máximo N mensagens tratadas ao mesmo tempo (`SemaphoreSlim`, com N = `Pipeline:Concurrency`, o mesmo N da E1, EQ2). Cada mensagem é tratada num escopo de DI próprio, e as tratadas são apagadas com `DeleteMessageBatch` depois do commit. Uma mensagem que falha não é apagada: volta depois do timeout de visibilidade e vai para a DLQ após 3 recebimentos |
+| Clientes AWS | `new AmazonEventBridgeClient()` / `new AmazonSQSClient()`, configurados só pelo ambiente: `AWS_REGION`, credenciais e, no cenário A, `AWS_ENDPOINT_URL` (A-04) |
+
+Testes (`tests/Fines.IntegrationTests`), contra `localstack/localstack:2026.10.7` e `postgres:17.11` reais. O token vem só do ambiente; no CI, do secret `LOCALSTACK_AUTH_TOKEN`.
+- **Topologia:** atributos e DLQ de cada uma das 13 filas; cada um dos 19 `detail-type` chega à fila certa; evento de outra `source` não é roteado (33 testes).
+- **Componentes:**
+  - o outbox publica 23 mensagens com `messageId` igual ao id da linha e `occurredAt` igual ao `created_at`, e marca `published_at`;
+  - o resultado do step viaja no envelope;
+  - o inbox aceita cada mensagem uma única vez;
+  - o consumidor trata 15 mensagens uma vez cada, com no máximo N = 3 em paralelo, e apaga todas;
+  - uma mensagem que falha não é apagada.
+- O critério do ADR 0015 para o M4 (mensagem inválida na DLQ após 3 recebimentos) depende dos handlers de E2/E3 e fica para a fatia 3b.
 
 ### 3.5 Serviços auxiliares (Vehicle, Rental, User)
 
@@ -694,8 +717,12 @@ Acréscimos do M2 (branch `feat/m2-datagen`; versões aprovadas pelo Tech Lead e
 | `Microsoft.AspNetCore.Mvc.Testing` | 10.0.15 | MIT | `Directory.Packages.props` (só testes) |
 | `dotnet-ef` | 10.0.15 | MIT | `.config/dotnet-tools.json` (ferramenta local; gera as migrations) |
 | `Microsoft.Extensions.Hosting.Abstractions` | 10.0.15 | MIT | `Directory.Packages.props` (fatia 2: `BackgroundService` dos workers da E1) |
+| `AWSSDK.EventBridge`, `AWSSDK.SQS` | 4.1.0.2 (publicados em 2026-11-17) | Apache-2.0 | `Directory.Packages.props` (fatia 3a). A 4.1.0.3 saiu em 2026-12-01, recente demais |
+| `AWSSDK.Core` | 4.1.1.2 (publicado em 2026-11-19) | Apache-2.0 | `Directory.Packages.props` (fixado; dependência transitiva) |
+| `Testcontainers.LocalStack` | 4.17.0 | MIT | `Directory.Packages.props` (só testes) |
+| Imagem LocalStack | `localstack/localstack:2026.10.7` | licença LocalStack (plano Student) | `tests/Shared/TestImages.cs`; exige `LOCALSTACK_AUTH_TOKEN`, lido só do ambiente (variável de usuário no Windows; secret no GitHub) |
 
-Imagem do LocalStack e providers do Terraform: a registrar no M5.
+Providers do Terraform: a registrar no M5. A imagem do LocalStack está na tabela acima (fatia 3a).
 
 ### 6.5 Diferenças de configuração entre A e B
 *(pendente)*
@@ -882,3 +909,4 @@ O texto da metodologia do TCC não está no repositório; as divergências abaix
 | 2026-12-01 | Tech Lead | Evidência da execução do E1 (pedido do Supervisor): teste de integração `tests/Fines.IntegrationTests/E1Tests.cs` com o fixture `FineStackFixture` (`GeneratorOptions(Seed: 11, Fines: 1100)`, `NoRentalVariant.Mixed(0.5m)`; PostgreSQL real via Testcontainers; 1 100 multas pelo `/intake`, `STRATEGY=E1`). Comando: `dotnet test -c Release` (passo "Test (with coverage)" do CI). Consulta V-03 no teste `V03_instants_are_ordered_without_nulls_and_completed_at_equals_finished_at_of_step_6`: contagem de violações (NULL, `started_at > finished_at`, `received_at > started_at(1)`, `finished_at(n-1) > started_at(n)`, `finished_at(6) ≠ completed_at`) exigida = 0, e 1 100 multas com `completed_at = finished_at(6)`. Resultado: run 46779847415 do CI no commit da cabeça do PR #40, 775/775, 0 falhas, 0 pulados (o teste executou e passou). A prova formal continua sendo a equivalência da fatia 4 | `995db70` |
 | 2026-12-01 | Tech Lead | Orçamento AWS (pedido do autor via Supervisor) em `docs/cost/aws-budget-2026-12.md`: preços oficiais com data (dados da página de preços do EC2 e Price List API para RDS, Fargate, ALB, API Gateway, EventBridge, SQS, VPC, CloudWatch e EBS); host do cenário A proposto: m7g.8xlarge (US$ 1,3056/h); total A + B + sondas ≈ US$ 104 / 118 / 147 para C_ref = 50 / 100 / 200 multas/s, acima de US$ 100; cortes C1–C6 sem mudar o D19 (≈ US$ 30) cabem só com C_ref < ~140/s; restrições da conta (plano, crédito, cotas) não verificadas por falta de credenciais | (docs/aws-budget) |
 | 2026-12-01 | Tech Lead | `docs/cost` §8 (pedido do Supervisor): host A fora da AWS. O Student Pack atual não tem crédito da DigitalOcean; o Azure for Students dá US$ 100 por 12 meses sem cartão, o que cobre as 36 h numa D32s v5 (US$ 1,536/h) ou F32s v2 (US$ 1,353/h), preços da Azure Retail Prices API. A cota de vCPU da assinatura de estudante não está documentada nas páginas lidas e precisa ser verificada pelo autor. Efeito na validade: o fator P1–P3 compara o emulado com o real e vale para o host usado, cujo tipo exato deve ser registrado; SMT aumenta a variabilidade, medida pelo PI6 | (docs/aws-budget-host-a-alternatives) |
+| 2026-12-02 | Senior Dev | v0 fatia 3a: envelope e `detail-type` das mensagens, script de inicialização do LocalStack (única definição das filas, bloco de atributos único, regras por `detail-type`), `outbox`/`inbox` (migration do `dotnet ef`), `OutboxEventPublisher`, `OutboxPublisher`, `Inbox`, `SqsConsumer<THandler>`, `MessagingOptions`; `ci.yml` expõe o secret `LOCALSTACK_AUTH_TOKEN` ao passo de testes. Seções 3.4 e 6.4. Medido no contêiner do SDK com `CI=true`, contra `localstack/localstack:2026.10.7` e `postgres:17.11`: topologia 33/33, componentes 5/5. Restante da suíte na WSL: 820 testes no total, 0 falhas, 89 pulados (os que precisam de Docker); a suíte completa com Docker roda no CI | `c614ef8`, `2d3278e`, `b3f94d2` |

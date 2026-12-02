@@ -72,6 +72,9 @@ jobs:
       # Coverage (M1-QA-03): coverlet.MTP writes one Cobertura file per test project; ReportGenerator merges them.
       # Thresholds are enforced by "Coverage gate" on the merged report (docs/tasks/M1.md, tools/ci/coverage_gate.py).
       - name: Test (with coverage)
+        # LocalStack (v0 slice 3): the token comes only from the repository secret, never from a file (V0.md).
+        env:
+          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
         run: >-
           dotnet test -c Release --no-build
           --results-directory TestResults

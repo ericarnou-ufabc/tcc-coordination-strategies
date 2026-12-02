@@ -3,6 +3,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.LocalStack" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Shared\TestImages.cs" Link="Shared\TestImages.cs" />
