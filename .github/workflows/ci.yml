@@ -130,10 +130,13 @@ jobs:
           LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
         run: dotnet test --project tests/Equivalence.Tests -c Release --no-build
 
+      # The report is written only after the three strategies ran, so its absence means the test was skipped
+      # (a skipped test does not fail an MTP run) or crashed: fail the job instead of going green.
       - name: Equivalence summary
         if: success() || failure()
         run: |
-          if [ -f equivalence-report.md ]; then cat equivalence-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          test -f equivalence-report.md || { echo "::error::equivalence report missing (test skipped or crashed)"; exit 1; }
+          cat equivalence-report.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload equivalence output
         if: success() || failure()
