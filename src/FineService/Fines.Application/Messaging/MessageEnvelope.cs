@@ -35,8 +35,8 @@ public sealed record MessageEnvelope(
             throw new JsonException("SQS body is not an EventBridge event with a detail object.");
         }
 
-        var envelope = detail.Deserialize<MessageEnvelope>(JsonDefaults.Options)
-            ?? throw new JsonException("Empty envelope.");
+        // detail is a JSON object here, so Deserialize returns an instance (never null).
+        var envelope = detail.Deserialize<MessageEnvelope>(JsonDefaults.Options)!;
         if (envelope.MessageId == Guid.Empty || envelope.FineId == Guid.Empty || string.IsNullOrEmpty(envelope.Type))
         {
             throw new JsonException("Envelope without messageId, fineId or type.");

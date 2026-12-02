@@ -53,8 +53,13 @@ public sealed class MessageContractTests
 
     [Theory]
     [InlineData("not json")]
-    [InlineData("""{"detail-type":"Command.Step2"}""")]
-    [InlineData("""{"detail":{"fineId":"22222222-2222-4222-8222-222222222222"}}""")]
+    [InlineData("""{"detail-type":"Command.Step2"}""")] // no detail
+    [InlineData("""{"detail":"Command.Step2"}""")] // detail is not an object
+    [InlineData("""{"detail":null}""")]
+    [InlineData("""{"detail":{"fineId":"22222222-2222-4222-8222-222222222222","type":"Command.Step2"}}""")] // no messageId
+    [InlineData("""{"detail":{"messageId":"11111111-1111-4111-8111-111111111111","type":"Command.Step2"}}""")] // no fineId
+    [InlineData("""{"detail":{"messageId":"11111111-1111-4111-8111-111111111111","fineId":"22222222-2222-4222-8222-222222222222"}}""")] // no type
+    [InlineData("""{"detail":{"messageId":"11111111-1111-4111-8111-111111111111","fineId":"22222222-2222-4222-8222-222222222222","type":""}}""")] // empty type
     public void Malformed_body_is_rejected(string body)
     {
         Assert.ThrowsAny<JsonException>(() => MessageEnvelope.FromEventBridgeSqsBody(body));
@@ -67,5 +72,7 @@ public sealed class MessageContractTests
 
         Assert.Equal(new StepResult(PipelineStep.DeadlineCheck, "NearDeadline"), envelope.Result);
         Assert.Null((envelope with { Step = null, Outcome = null }).Result);
+        Assert.Null((envelope with { Outcome = null }).Result); // a command: step, no outcome
+        Assert.Null((envelope with { Step = null }).Result);
     }
 }
