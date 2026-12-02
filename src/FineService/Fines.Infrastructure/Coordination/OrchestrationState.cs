@@ -11,6 +11,15 @@ namespace Fines.Infrastructure.Coordination;
 /// </summary>
 public static class OrchestrationState
 {
+    /// <summary>E2 start: no step has run yet; the next step is Capture.</summary>
+    public static Task RecordStartAsync(FinesDbContext db, Guid fineId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.Database.ExecuteSqlAsync(
+            $"INSERT INTO orchestration_state (fine_id, last_step, last_outcome, next_step) VALUES ({fineId}, NULL, NULL, {(int)PipelineStep.Capture})",
+            ct);
+    }
+
     public static Task RecordAsync(FinesDbContext db, Guid fineId, StepResult result, PipelineStep? next, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);

@@ -16,6 +16,7 @@ namespace Fines.Infrastructure.Messaging;
 /// </summary>
 public sealed partial class SqsConsumer<THandler>(
     string queueName,
+    Func<IServiceProvider, THandler> handlerFactory,
     IAmazonSQS sqs,
     IServiceScopeFactory scopes,
     MessagingOptions options,
@@ -99,7 +100,7 @@ public sealed partial class SqsConsumer<THandler>(
         {
             var envelope = MessageEnvelope.FromEventBridgeSqsBody(message.Body);
             await using var scope = scopes.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<THandler>().HandleAsync(envelope, ct);
+            await handlerFactory(scope.ServiceProvider).HandleAsync(envelope, ct);
             return message;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

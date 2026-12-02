@@ -28,14 +28,30 @@ namespace Fines.Infrastructure.Coordination;
 /// </summary>
 public sealed class StepExecutor(IServiceScopeFactory scopes) : IStepExecutor
 {
-    public async Task<StepResult> ExecuteAsync(PipelineStep pipelineStep, Guid fineId, CancellationToken ct)
+    /// <summary>E1: the step alone.</summary>
+    public async Task<StepResult> ExecuteAsync(PipelineStep pipelineStep, Guid fineId, CancellationToken ct) =>
+        await ExecuteAsync(pipelineStep, fineId, StepHooks.None, ct) ?? throw new InvalidOperationException("StepHooks.None never rejects a delivery.");
+
+    /// <summary>
+    /// E2/E3: the step with the coordination writes of the strategy inside the SAME transaction
+    /// (<see cref="StepHooks"/>): Inbox first, outbox messages after the handler.
+    /// </summary>
+    /// <returns>The step result, or <c>null</c> when <see cref="StepHooks.BeforeStep"/> rejects a redelivery.</returns>
+    public async Task<StepResult?> ExecuteAsync(PipelineStep pipelineStep, Guid fineId, StepHooks hooks, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(hooks);
         await using var scope = scopes.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var db = services.GetRequiredService<FinesDbContext>();
         var step = (int)pipelineStep;
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (!await hooks.BeforeStep(db, ct))
+        {
+            await transaction.CommitAsync(ct);
+            return null;
+        }
+
         await db.Database.ExecuteSqlAsync(
             $"INSERT INTO processing_history (fine_id, step, started_at) VALUES ({fineId}, {step}, clock_timestamp()) ON CONFLICT (fine_id, step) DO NOTHING",
             ct);
@@ -56,6 +72,9 @@ public sealed class StepExecutor(IServiceScopeFactory scopes) : IStepExecutor
         {
             throw new InvalidOperationException($"Handler of {pipelineStep} returned a result for {result.Step}.");
         }
+
+        await hooks.AfterStep(services, result, ct);
+        await db.SaveChangesAsync(ct);
 
         if (pipelineStep == PipelineStep.Routing)
         {
